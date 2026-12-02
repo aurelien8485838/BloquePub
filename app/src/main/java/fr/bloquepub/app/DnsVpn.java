@@ -91,7 +91,7 @@ public final class DnsVpn extends VpnService {
             final Resolver localResolver=new Resolver(Net::resolve, SystemClock::elapsedRealtime);resolver=localResolver;watchNetwork();
             workers=new ThreadPoolExecutor(4,4,30,TimeUnit.SECONDS,new ArrayBlockingQueue<>(32));workers.allowCoreThreadTimeOut(true);
             tcpWorkers=new ThreadPoolExecutor(2,2,30,TimeUnit.SECONDS,new ArrayBlockingQueue<>(8));tcpWorkers.allowCoreThreadTimeOut(true);
-            final NetworkDiagnostics stats=new NetworkDiagnostics();diagnostics=stats;
+            final NetworkDiagnostics stats=new NetworkDiagnostics();diagnostics=stats;localResolver.diagnostics(stats);
             final TcpHealth health=new TcpHealth();tcpHealth=health;
             final ThreadPoolExecutor tcpPool=tcpWorkers;
             ThreadPoolExecutor pool=workers;recovering=false;active=true;getSharedPreferences("bp",0).edit().remove("vpn_error").apply();
@@ -109,9 +109,9 @@ public final class DnsVpn extends VpnService {
                 tcp6=new TcpVpnWorker(6,MultiTcpTransport.nativeEngine(),tcpPool,q->resolveDns(q,localResolver,stats,NetworkDiagnostics.TCP6),output,()->generation==token&&health.running(),failure,SystemClock::elapsedRealtime,stats,()->tcpReady(token,health,6));
             }catch(RuntimeException|LinkageError e){degradeTcp(token,health);}
             while(generation==token&&!Thread.currentThread().isInterrupted()){
-                int n=in.read(buf);if(n<0)break;if(n>1500){stats.invalidPacket();continue;}
+                int n=in.read(buf);if(n<0)break;if(n>1500){stats.invalidPacket(PacketReason.SIZE);continue;}
                 int family=TcpIpPacket.family(buf,n);if(family!=0){TcpVpnWorker w=family==4?tcp4:tcp6;if(!health.running()||w==null){stats.dropped(NetworkDiagnostics.channel(true,family));}else w.offer(buf,n);continue;}
-                Packet p=Packet.parse(buf,n);if(p==null){stats.invalidPacket();continue;}Dns.Question q=Dns.question(p.query);if(q==null){stats.invalidPacket();continue;}
+                Packet p=Packet.parse(buf,n);if(p==null){stats.invalidPacket(PacketReason.classify(buf,n));continue;}Dns.Question q=Dns.question(p.query);if(q==null){stats.invalidPacket(PacketReason.DNS_INVALID);continue;}
                 final int channel=NetworkDiagnostics.channel(false,p.ipv6?6:4);
                 long queued=SystemClock.elapsedRealtime();
                 Runnable task=()->{if(generation!=token||Thread.currentThread().isInterrupted())return;byte[] r;try{if(SystemClock.elapsedRealtime()-queued>2000){stats.rejected(channel);throw new IOException("Requête expirée");}r=resolveDns(p.query,localResolver,stats,channel);}catch(Exception e){r=Dns.error(p.query,q,2);}send(out,p,r,q,token);};

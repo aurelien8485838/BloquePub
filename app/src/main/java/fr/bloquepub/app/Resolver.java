@@ -6,6 +6,8 @@ import java.util.function.LongSupplier;
 public final class Resolver {
     public interface Upstream {byte[] resolve(byte[] query)throws IOException;}
     private final DnsCache cache;
+    private NetworkDiagnostics diagnostics;
+    public void diagnostics(NetworkDiagnostics d){diagnostics=d;}
     private final Upstream upstream;
     private final LongSupplier clock;
     private long epoch, firstFailure=-1, retryAt;
@@ -19,7 +21,7 @@ public final class Resolver {
     public byte[] resolve(byte[] q)throws IOException{
         if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
         long current; boolean probing;
-        synchronized(this){current=epoch;byte[] hit=cache.get(q);if(hit!=null)return hit;
+        synchronized(this){current=epoch;byte[] hit=cache.get(q);if(diagnostics!=null)diagnostics.cache(hit!=null);if(hit!=null)return hit;
             probing=failures>=3;
             if(probing&&(probe||clock.getAsLong()<retryAt))throw new IOException("Résolveurs temporairement indisponibles");
             if(probing)probe=true;

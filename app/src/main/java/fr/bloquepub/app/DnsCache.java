@@ -14,9 +14,10 @@ public final class DnsCache {
     private final LinkedHashMap<Key,Entry> entries=new LinkedHashMap<>(16,.75f,true);
     private static final class Key {
         final byte[] data; final int hash;
-        Key(byte[] q){data=q.clone();data[0]=data[1]=0;hash=Arrays.hashCode(data);}
+        // Borrow only for synchronous lookups; stored keys own their bytes.
+        Key(byte[] q,boolean store){data=store?q.clone():q;int h=31*31;for(int i=2;i<data.length;i++)h=31*h+data[i];hash=h;}
         public int hashCode(){return hash;}
-        public boolean equals(Object o){return o instanceof Key&&Arrays.equals(data,((Key)o).data);}
+        public boolean equals(Object o){if(!(o instanceof Key))return false;byte[] other=((Key)o).data;if(data.length!=other.length)return false;for(int i=2;i<data.length;i++)if(data[i]!=other[i])return false;return true;}
     }
     private static final class Entry {
         final byte[] wire; final int[] offsets; final long time, ttl; final int size;
@@ -27,7 +28,7 @@ public final class DnsCache {
     public synchronized void clear(){entries.clear();bytes=0;}
     public synchronized int size(){return entries.size();}
     private void remove(Key k){Entry e=entries.remove(k);if(e!=null)bytes-=e.size;}
-    public synchronized byte[] get(byte[] q){if(!eligible(q))return null;Key k=new Key(q);Entry e=entries.get(k);if(e==null)return null;long elapsed=clock.getAsLong()-e.time;long age=elapsed/1000+(elapsed%1000==0?0:1);if(elapsed<0||age>=e.ttl){remove(k);return null;}byte[] r=e.wire.clone();r[0]=q[0];r[1]=q[1];for(int p:e.offsets)put32(r,p,Math.max(0,u32(r,p)-age));return r;}
+    public synchronized byte[] get(byte[] q){if(!eligible(q))return null;Key k=new Key(q,false);Entry e=entries.get(k);if(e==null)return null;long elapsed=clock.getAsLong()-e.time;long age=elapsed/1000+(elapsed%1000==0?0:1);if(elapsed<0||age>=e.ttl){remove(k);return null;}byte[] r=e.wire.clone();r[0]=q[0];r[1]=q[1];for(int p:e.offsets)put32(r,p,Math.max(0,u32(r,p)-age));return r;}
     public synchronized void put(byte[] q,byte[] r){if(!eligible(q)||!Dns.validResponse(q,r)||(r[2]&2)!=0||(r[3]&15)!=0||Dns.u16(r,6)==0||r.length>16384)return;
         Dns.Question a=Dns.question(q);int p=a.end;if(p>r.length)return;
         // Exact question bytes preserve case and prevent reuse of a different wire layout.
@@ -35,7 +36,7 @@ public final class DnsCache {
         int count=Dns.u16(r,6)+Dns.u16(r,8)+Dns.u16(r,10);if(count>512)return;
         int[] offsets=new int[count];long ttl=MAX_TTL;
         for(int i=0;i<count;i++){p=skipName(r,p);if(p<0||p+10>r.length)return;int type=Dns.u16(r,p),len=Dns.u16(r,p+8);if(type==41||type==250||type==24)return;long t=u32(r,p+4);if(t==0||t>0x7fffffffL)return;offsets[i]=p+4;ttl=Math.min(ttl,t);p+=10+len;if(p>r.length)return;}
-        if(p!=r.length)return;Key k=new Key(q);int size=q.length+r.length+4*count+128;if(size>byteLimit)return;remove(k);Entry e=new Entry(r,offsets,clock.getAsLong(),ttl,size);entries.put(k,e);bytes+=size;
+        if(p!=r.length)return;Key k=new Key(q,true);int size=q.length+r.length+4*count+128;if(size>byteLimit)return;remove(k);Entry e=new Entry(r,offsets,clock.getAsLong(),ttl,size);entries.put(k,e);bytes+=size;
         while(entries.size()>limit||bytes>byteLimit)remove(entries.keySet().iterator().next());
     }
     // Validate compressed name chains, including backward pointers, bounds and expanded size.

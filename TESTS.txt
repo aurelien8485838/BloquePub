@@ -1,7 +1,7 @@
-Pépouze 1.4.3 — tests locaux
+Pépouze 1.5.1 — exécutions locales réelles
 45 assertions OK; 100000 entr?es al?atoires sans exception
 32 assertions r?seau OK; 100000 r?ponses mut?es sans exception
-53 assertions de reprise OK
+316 assertions de reprise OK
 48 assertions TCP framing/IPv6 OK; 20000 flux et 20000 paquets IPv6 mut?s
 TCP sessions: 32 assertions OK
 TCP transport adapter: 37 assertions OK
@@ -13,6 +13,9 @@ Filter parser/index: 20028 assertions OK; 20000 differential queries
 TCP health: 128 assertions OK
 Shared DNS policy: 1329 assertions OK; 22 bundled domains; 10 offline controls; four channels
 Self-test runner OK: offline suite, consent gate, simulated network pass/fail
+Benchmark synthetic: 5647951 packed payload bytes; build ms=377.689734; alternating old/new lookup ms=[93, 81, 53, 75, 46, 107]; checksum=477594
+Compact index and diagnostics: 110023 assertions OK
+
 test_alignment (__main__.Checks.test_alignment) ... ok
 test_apk_four_abis (__main__.Checks.test_apk_four_abis) ... ok
 test_apk_missing_abi (__main__.Checks.test_apk_missing_abi) ... ok
@@ -23,9 +26,10 @@ test_no_load (__main__.Checks.test_no_load) ... ok
 test_small_alignment (__main__.Checks.test_small_alignment) ... ok
 
 ----------------------------------------------------------------------
-Ran 8 tests in 0.003s
+Ran 8 tests in 0.002s
 
 OK
+
 values: onprimary/primary 9.75:1
 values: onprimarycontainer/primarycontainer 10.45:1
 values: onsurface/surface 14.95:1
@@ -39,4 +43,12 @@ values-night: onsurfacevariant/surface 8.91:1
 values-night: onsurface/background 15.08:1
 values-night: onsurfacevariant/background 10.24:1
 Branding static check OK: 24 XML files; 15 PNG headers; names, resources, icons, contrast.
-Android SDK/Gradle/Rust absents : Android, Lint, exécution JNI non testés localement.
+
+old retained heap delta bytes=22819704
+packed retained heap delta bytes=6090248
+old retained heap delta bytes=22818680
+packed retained heap delta bytes=6090248
+old retained heap delta bytes=22795680
+packed retained heap delta bytes=6089224
+
+CI Android/Rust/JNI non exécutée localement.

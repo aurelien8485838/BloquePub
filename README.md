@@ -1,11 +1,17 @@
-# Pépouze 1.4.3 — APK universel UDP + TCP, développement non diffusable
+# Pépouze 1.5.1 — APK universel UDP + TCP, développement non diffusable
 
 Bloqueur DNS Android gratuit, sans root ni compte. Projet Java 17, Android API 26 minimum, compileSdk et targetSdk 35. Le VPN local route seulement les adresses DNS virtuelles; le trafic restant passe normalement par le réseau. Les requêtes DNS autorisées sont transmises via HTTPS à Cloudflare, puis Google en secours; ces fournisseurs voient les requêtes. GitHub reçoit les requêtes de mise à jour et AdGuard les requêtes de téléchargement des filtres. Pépouze n'intègre aucune télémétrie ni journal de domaines.
 
 ## Identité Pépouze V2
 Ancien nom : BloquePub. Nouveau nom public : Pépouze, slogan « Naviguez pépouze. ». Le dépôt GitHub, les identifiants Android/JNI, la clé de signature et le contrat de fichiers de mise à jour historiques restent inchangés. Voir `docs/branding/INTEGRATION.md`.
 
-## Nouvelle version 1.4.3 — centre de tests
+## Version 1.5.1 — index compact et rapport v2
+Index exact trié, stockage compact sans objet par règle retenue, diagnostics de mémoire Android, cache, percentiles bornés et catégories de paquets rejetés. Voir `AUDIT-1.5.1.md` et `docs/TEST-PERF-1.5.1.md`. Correctif cumulatif depuis 1.4.3 incluant 1.5.0.
+
+## Nouvelle version 1.5.0 — première optimisation
+Le cache DNS ne copie plus le tableau de requête lors des consultations synchrones. Les clés stockées restent copiées, les réponses restent indépendantes et les identifiants DNS sont restaurés. Le texte de consentement HTTPS du centre de tests est externalisé dans les ressources Android (SetTextI18n). Voir `AUDIT-1.5.0.md` et `docs/TEST-PERF-1.5.0.md`.
+
+## Version 1.4.3 — centre de tests
 Depuis l’accueil, ouvrir « Centre de tests complet ». Campagne hors ligne par défaut : 12 contrôles Java, 4 contrôles JNI (48 échanges synthétiques), 2 contrôles DNS HTTPS facultatifs avec consentement. Les mêmes tests natifs sont utilisés par CI et par l’application. Les diagnostics réels du tunnel, une recette manuelle à 17 points, la durée, la mémoire PSS, le CPU du thread de test et la batterie sont disponibles dans un rapport texte exportable volontairement. Les tests internes ne traversent pas le VPN; les contrôles de bout en bout nécessitent une autre application. Aucun résultat à 100 % ni attribution de batterie ne sont revendiqués. Voir `docs/TEST-CENTER-1.4.3.md`.
 
 ## Version 1.4.2
@@ -21,7 +27,7 @@ Migration : conserver le paquet historique `fr.bloquepub.app`; désactiver et d�
 Voir `AUDIT-1.4.1.md`, `VALIDATION.md` et `docs/TEST-UNIFIE-1.4.1.md`. Les anciens rapports et protocoles (y compris les documents 1.3.6 et 1.4.0 et la note d'intégration V2) sont conservés comme historique : leurs instructions de variantes séparées sont obsolètes.
 
 ## Actualiser le dépôt GitHub existant depuis Windows
-Ne pas réinitialiser Git, ni forcer de push. Base de cette version : `2aafc33108b5e74780755aeb8f2d179c40634b11`. Utiliser le correctif `Pepouze-1.4.3.patch` fourni séparément depuis le dépôt existant. Vérifier `git status --short` et `git rev-parse HEAD`, puis `git apply --check chemin-du-correctif`, `git apply chemin-du-correctif`, `git diff --stat`, `git add .`, `git commit -m "Pepouze 1.4.3 on-device test center"`, `git push`. Si le correctif ne s'applique pas, ne pas forcer. Le ZIP complet est une alternative; ne pas écraser le dossier `.git`.
+Ne pas réinitialiser Git, ni forcer de push. Base de cette version : `3161750dd20217a75cbf4595335583753d24d0c7`. Utiliser le correctif `Pepouze-1.5.0.patch` fourni séparément depuis le dépôt existant. Vérifier `git status --short` et `git rev-parse HEAD`, puis `git apply --check chemin-du-correctif`, `git apply chemin-du-correctif`, `git diff --stat`, `git add .`, `git commit -m "Pepouze 1.5.0 cache allocation optimization"`, `git push`. Si le correctif ne s'applique pas, ne pas forcer. Le ZIP complet est une alternative; ne pas écraser le dossier `.git`.
 
 ## Filtrage 1.4.0
 Lecture commune des règles et exceptions, prise en charge des lignes hosts IPv4/IPv6 avec plusieurs domaines, normalisation stricte des règles, limites de 16 Mio/4096 octets par ligne/400 000 entrées uniques par ensemble. Les lignes surdimensionnées sont ignorées; une liste téléchargée de moins de 1 000 blocages uniques est rejetée. Index immuable compacté par suffixes, exceptions prioritaires, instantané construit avant remplacement du fichier et publication en mémoire. Les règles invalides et modificateurs non pris en charge restent ignorés. Les gains sur une liste réelle, la mémoire et l'efficacité publicitaire ne sont pas encore mesurés. Voir `AUDIT-1.4.0.md` et `docs/TEST-FILTRES-1.4.0.md`.

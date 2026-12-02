@@ -11,6 +11,14 @@ public final class RecoveryTest {
  Resolver r=new Resolver(x->{calls.incrementAndGet();if(down.get())throw new IOException();return NetworkTest.answer(x,10);},clock::get);
  for(int i=0;i<3;i++)fails(r,q);ok(calls.get()==3);for(int i=0;i<20;i++)fails(r,q);ok(calls.get()==3);ok(!r.isHealthy());ok(!r.prolongedOutage());clock.set(5000);fails(r,q);ok(calls.get()==4);clock.set(30000);ok(r.prolongedOutage());down.set(false);r.resolve(q);ok(r.isHealthy());ok(!r.prolongedOutage());ok(calls.get()==5);r.resolve(q);ok(calls.get()==5);r.networkChanged();r.resolve(q);ok(calls.get()==6);
  DnsCache c=new DnsCache(2,8192,clock::get);c.put(q,NetworkTest.answer(q,2));clock.incrementAndGet();ok(DnsCache.u32(c.get(q),q.length+6)==1);clock.addAndGet(1000);ok(c.get(q)==null);c.put(q,NetworkTest.answer(q,0x80000000L));ok(c.size()==0);c.put(q,NetworkTest.answer(q,10));clock.decrementAndGet();ok(c.get(q)==null);
+ // Cache lookup borrows the query only during get; stored keys remain independent.
+ byte[] original=NetworkTest.query();byte[] mutable=original.clone();DnsCache keys=new DnsCache(2,8192,clock::get);
+ keys.put(mutable,NetworkTest.answer(mutable,10));mutable[12]^=1;
+ byte[] changedId=original.clone();changedId[0]^=0x55;changedId[1]^=0x33;
+ byte[] hit=keys.get(changedId);ok(hit!=null);ok(hit[0]==changedId[0]&&hit[1]==changedId[1]);
+ ok(keys.get(mutable)==null);ok(keys.size()==1);hit[hit.length-1]^=1;ok(java.util.Arrays.equals(keys.get(original),NetworkTest.answer(original,10)));
+ for(int id=0;id<256;id++){changedId[0]=(byte)id;changedId[1]=(byte)(255-id);hit=keys.get(changedId);ok(hit!=null&&hit[0]==changedId[0]&&hit[1]==changedId[1]);}
+ keys.put(changedId,NetworkTest.answer(changedId,10));ok(keys.size()==1);keys.clear();ok(keys.get(original)==null);
  AtomicInteger n=new AtomicInteger();CountDownLatch entered=new CountDownLatch(1),release=new CountDownLatch(1);Resolver racing=new Resolver(x->{if(n.incrementAndGet()<=3)throw new IOException();entered.countDown();try{release.await();}catch(InterruptedException e){throw new InterruptedIOException();}return NetworkTest.answer(x,5);},clock::get);for(int i=0;i<3;i++)fails(racing,q);clock.addAndGet(5000);ExecutorService pool=Executors.newSingleThreadExecutor();try{Future<byte[]> f=pool.submit(()->racing.resolve(q));ok(entered.await(2,TimeUnit.SECONDS));fails(racing,q);ok(n.get()==4);release.countDown();ok(f.get(2,TimeUnit.SECONDS)!=null);ok(racing.isHealthy());}finally{release.countDown();pool.shutdownNow();}
  Resolver servfail=new Resolver(x->Dns.error(x,Dns.question(x),2),clock::get);for(int i=0;i<5;i++)ok((servfail.resolve(q)[3]&15)==2);ok(servfail.isHealthy());
  System.out.println(checks+" assertions de reprise OK");

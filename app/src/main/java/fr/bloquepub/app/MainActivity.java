@@ -110,7 +110,7 @@ public final class MainActivity extends Activity {
                 .append("\nRejets / expiration file : ").append(r[5]).append(" | Événements perdus : ").append(r[6]).append("\n");
         }
         b.append("\nSessions DNS TCP actives IPv4 / IPv6 : ").append(snap.sessions[0]).append(" / ").append(snap.sessions[1]);
-        b.append("\nPaquets non pris en charge / invalides : ").append(snap.invalidPackets);
+        b.append("\nPaquets non pris en charge / invalides : ").append(snap.invalidPackets).append("\n").append(snap.details());
         b.append("\nPSS processus (Kio) : ").append(pss<0?"indisponible":Long.toString(pss));
         b.append("\n\nAucun domaine ni adresse enregistré. Ce diagnostic passif ne génère pas de requête.");
         String report=b.toString();

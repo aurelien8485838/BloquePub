@@ -1,3 +1,6 @@
+# Complément 1.5.0
+Cache : 263 nouvelles assertions locales, suite historique et contrôle branding réussis. CI Android, mesures physiques et publication restent des jalons distincts.
+
 # Critères de validation — Pépouze 1.4.3 (non diffusable)
 
 | Contrôle | État |
@@ -17,3 +20,6 @@
 | Centre de tests | Tests Java du moteur de rapport réussis; interface et JNI sur appareil à vérifier |
 
 Voir docs/TEST-CENTER-1.4.3.md, AUDIT-1.4.2.md et docs/TEST-FILTRES-1.4.2.md.
+
+## 1.5.1
+Index compact : comparaisons différentielles et benchmark JVM réussis; PSS réel et CI Android à confirmer. Rapport v2 à valider sur appareil. Publication verrouillée.
