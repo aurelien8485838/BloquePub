@@ -120,14 +120,7 @@ public final class DnsVpn extends VpnService {
         }catch(Exception | LinkageError e){if(generation==token)getSharedPreferences("bp",0).edit().putString("vpn_error","Tunnel interrompu").apply();}finally{if(tcp4!=null)tcp4.close();if(tcp6!=null)tcp6.close();MAIN.post(()->tunnelFailed(token,"Tunnel interrompu"));}
     }
     private byte[] resolveDns(byte[] query,Resolver r,NetworkDiagnostics stats,int channel)throws IOException{
-        long start=SystemClock.elapsedRealtime();boolean denied=false,failed=true;
-        try{
-            Dns.Question q=Dns.question(query);if(q==null)throw new IOException("Requête DNS invalide");
-            denied=Rules.snapshot.blocked(q.name);
-            byte[] response=denied?Dns.error(query,q,3):r.resolve(query);
-            failed=response==null||response.length<12||(response[3]&15)==2||(response[3]&15)==5;
-            return response;
-        }finally{stats.complete(channel,denied,failed,SystemClock.elapsedRealtime()-start);}
+        return DnsPolicy.resolve(query,name->Rules.snapshot.blocked(name),r,stats,channel,SystemClock::elapsedRealtime);
     }
     private void send(FileOutputStream out,Packet p,byte[] r,Dns.Question q,long token){
         // Respect the client UDP limit and MTU. TCP is handled locally when available.
