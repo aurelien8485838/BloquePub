@@ -1,4 +1,4 @@
-Pépouze 1.4.0 — résultats locaux réellement exécutés
+Pépouze 1.4.1 — tests locaux exécutés
 
 45 assertions OK; 100000 entr?es al?atoires sans exception
 32 assertions r?seau OK; 100000 r?ponses mut?es sans exception
@@ -11,31 +11,11 @@ Network diagnostics: 48 assertions OK
 TCP bounded pipeline: 28 assertions OK
 Synthetic deny set: 600 before, 300 after compaction
 Filter parser/index: 20028 assertions OK; 20000 differential queries
-test_alignment (__main__.Checks.test_alignment) ... ok
-test_apk_four_abis (__main__.Checks.test_apk_four_abis) ... ok
-test_apk_missing_abi (__main__.Checks.test_apk_missing_abi) ... ok
-test_apk_native_free (__main__.Checks.test_apk_native_free) ... ok
-test_apk_wrong_arch (__main__.Checks.test_apk_wrong_arch) ... ok
-test_incongruent (__main__.Checks.test_incongruent) ... ok
-test_no_load (__main__.Checks.test_no_load) ... ok
-test_small_alignment (__main__.Checks.test_small_alignment) ... ok
+TCP health: 128 assertions OK
 
-----------------------------------------------------------------------
-Ran 8 tests in 0.002s
-
-OK
-values: onprimary/primary 9.75:1
-values: onprimarycontainer/primarycontainer 10.45:1
-values: onsurface/surface 14.95:1
-values: onsurfacevariant/surface 7.53:1
-values: onsurface/background 14.08:1
-values: onsurfacevariant/background 7.09:1
-values-night: onprimary/primary 10.45:1
-values-night: onprimarycontainer/primarycontainer 6.68:1
-values-night: onsurface/surface 13.12:1
-values-night: onsurfacevariant/surface 8.91:1
-values-night: onsurface/background 15.08:1
-values-night: onsurfacevariant/background 10.24:1
-Branding static check OK: 24 XML files; 15 PNG headers; names, resources, icons, contrast.
-
-Total Java: 20412 assertions; Python: 8 tests. Pas de compilation Android/Rust/JNI native 1.4.0 locale. Pas de test sur appareil ni de liste réelle.
+Total Java : 20 540 assertions réussies (20 412 + 128).
+Python : 8 tests réussis.
+Branding : 24 XML, 15 PNG, 12 contrastes contrôlés.
+YAML : workflow unique et verrou release contrôlés.
+Rust/NDK/SDK Android/Gradle non disponibles localement. Compilation native, JNI et APK 1.4.1 à valider sur GitHub.
+Aucun essai physique 1.4.1.

@@ -1,2 +1,2 @@
-# JNI uses the exact Java class and method names. Native TCP is currently Debug-only.
+# JNI uses the exact Java class and method names. Preserve JNI entry points in the unified Release APK.
 -keep class fr.bloquepub.app.MultiTcp { native <methods>; }

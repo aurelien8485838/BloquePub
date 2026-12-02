@@ -4,6 +4,10 @@ if (!(Get-Command java -ErrorAction SilentlyContinue)) { throw 'Installez un JDK
 if (!$env:ANDROID_HOME -and !$env:ANDROID_SDK_ROOT -and !(Test-Path local.properties)) { throw 'Installez Android Studio / SDK Android 35 et configurez ANDROID_HOME ou local.properties.' }
 $gradle = Get-Command gradle -ErrorAction SilentlyContinue
 if (!$gradle) { throw 'Installez Gradle 8.9 depuis https://gradle.org/releases/ et ajoutez bin au PATH.' }
+foreach ($abi in @('arm64-v8a','armeabi-v7a','x86','x86_64')) {
+  $lib = "app/src/main/jniLibs/$abi/libbloquepub_tcp_spike.so"
+  if (!(Test-Path $lib) -or (Get-Item $lib).Length -eq 0) { throw "Bibliotheque native absente : $lib. Utilisez GitHub Actions pour compiler les quatre ABI." }
+}
 & gradle --version
 & gradle --no-daemon :app:lintDebug :app:assembleDebug
 if ($LASTEXITCODE -ne 0) { throw 'Compilation échouée.' }

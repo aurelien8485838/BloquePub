@@ -30,7 +30,7 @@ assert app.get(ns+'icon') == '@mipmap/ic_launcher'
 assert app.get(ns+'roundIcon') == '@mipmap/ic_launcher_round'
 assert app.get(ns+'label') == '${appLabel}'
 strings = {x.get('name'): x.text for x in ET.parse(res/'values/strings.xml').getroot()}
-assert strings['app_name'] == 'Pépouze' and strings['app_name_tcp'] == 'Pépouze TCP (test)'
+assert strings['app_name'] == 'Pépouze'
 assert strings['brand_slogan'] == 'Naviguez pépouze.'
 for name in ['ic_launcher','ic_launcher_round']:
     for folder in ['mipmap-anydpi','mipmap-anydpi-v33']:

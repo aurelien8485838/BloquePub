@@ -43,10 +43,10 @@ public final class MainActivity extends Activity {
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(getColor(R.color.pepouze_background));
         LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(dp(24),dp(24),dp(24),dp(24));scroll.addView(l);setContentView(scroll);
         ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.pepouze_logo);logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        logo.setContentDescription(getString(BuildConfig.EXPERIMENTAL_TCP?R.string.app_name_tcp:R.string.app_name));
+        logo.setContentDescription(getString(R.string.app_name));
         LinearLayout.LayoutParams logoParams=new LinearLayout.LayoutParams(-1,dp(64));logoParams.bottomMargin=dp(8);l.addView(logo,logoParams);
         TextView slogan=text(getString(R.string.brand_slogan),16);slogan.setTextColor(getColor(R.color.pepouze_onsurfacevariant));l.addView(slogan);
-        l.addView(text(getString(BuildConfig.EXPERIMENTAL_TCP?R.string.brand_tcp_warning:R.string.brand_description),14));
+        l.addView(text(getString(R.string.brand_description),14));
         LinearLayout hero=card(l,R.color.pepouze_primarycontainer,24);
         mascot=new ImageView(this);mascot.setScaleType(ImageView.ScaleType.FIT_CENTER);mascot.setImageResource(R.drawable.pepouze_pause);mascot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(96),dp(96));mp.gravity=Gravity.CENTER_HORIZONTAL;hero.addView(mascot,mp);
@@ -55,7 +55,7 @@ public final class MainActivity extends Activity {
         toggle=button(hero,getString(R.string.enable_protection),()->{if(DnsVpn.active||DnsVpn.recovering){stopService(new Intent(this,DnsVpn.class));}else{Intent i=android.net.VpnService.prepare(this);if(i!=null)startActivityForResult(i,10);else startVpn();}},0,true);
         LinearLayout stats=card(l,R.color.pepouze_surface,24);count=text("",20);bold(count);stats.addView(count);details=text("",14);details.setTextColor(getColor(R.color.pepouze_onsurfacevariant));stats.addView(details);
         TextView heading=text(getString(R.string.brand_settings),24);bold(heading);l.addView(heading);
-        button(l,BuildConfig.EXPERIMENTAL_TCP?"Actualiser les filtres":"Actualiser les filtres et vérifier l’APK",()->{RefreshJob.manual(this);render();},R.drawable.ic_pepouze_filter,false);
+        button(l,"Actualiser les filtres et vérifier l’APK",()->{RefreshJob.manual(this);render();},R.drawable.ic_pepouze_filter,false);
         install=button(l,"Installer la mise à jour",this::installUpdate,R.drawable.ic_pepouze_bell,false);
         button(l,"Exceptions de domaines",this::exceptions,R.drawable.ic_pepouze_shield,false);
         button(l,"Applications à exclure",this::appExceptions,R.drawable.ic_pepouze_apps,false);
@@ -74,32 +74,35 @@ public final class MainActivity extends Activity {
         boolean active=DnsVpn.active,recovering=DnsVpn.recovering;
         android.content.SharedPreferences prefs=getSharedPreferences("bp",0);
         long t=prefs.getLong("filters",0);String error=prefs.getString("vpn_error","");
+        TcpHealth.State tcp=DnsVpn.tcpHealth.state();
+        boolean degraded=active&&tcp==TcpHealth.State.DEGRADED;
+        boolean starting=active&&tcp==TcpHealth.State.STARTING;
         boolean incident=!active&&!recovering&&!error.isEmpty();
-        status.setText(active?R.string.protection_active:recovering?R.string.protection_reconnecting:incident?R.string.error_title:R.string.protection_inactive);
-        statusDetail.setText(active?R.string.brand_active_detail:recovering?R.string.brand_reconnecting_detail:incident?R.string.brand_error_detail:R.string.brand_pause_detail);
-        int mascotId=active?R.drawable.pepouze_happy:incident?R.drawable.pepouze_error:R.drawable.pepouze_pause;
+        status.setText(degraded?R.string.tcp_degraded:starting?R.string.tcp_starting:active?R.string.protection_active:recovering?R.string.protection_reconnecting:incident?R.string.error_title:R.string.protection_inactive);
+        statusDetail.setText(degraded?R.string.tcp_degraded_detail:starting?R.string.tcp_starting:active?R.string.brand_active_detail:recovering?R.string.brand_reconnecting_detail:incident?R.string.brand_error_detail:R.string.brand_pause_detail);
+        int mascotId=degraded?R.drawable.pepouze_error:starting?R.drawable.pepouze_pause:active?R.drawable.pepouze_happy:incident?R.drawable.pepouze_error:R.drawable.pepouze_pause;
         if(!Integer.valueOf(mascotId).equals(mascot.getTag())){mascot.setImageResource(mascotId);mascot.setTag(mascotId);}
         toggle.setText(active||recovering?R.string.pause_protection:incident?R.string.retry:R.string.enable_protection);
         count.setText(getString(R.string.blocked_count,DnsVpn.diagnostics.snapshot().blocked()));
         String filter=t==0?getString(R.string.filters_initial):getString(R.string.filters_date,DateFormat.getDateTimeInstance().format(new Date(t)));
         String refresh=getString(R.string.refresh_report,prefs.getString("refresh_status",""),prefs.getString("filter_status",""),
-            BuildConfig.EXPERIMENTAL_TCP?"":prefs.getString("apk_status",""));
+            prefs.getString("apk_status",""));
         details.setText(getString(R.string.details_format,filter,refresh,
-            getString(BuildConfig.EXPERIMENTAL_TCP?R.string.test_updates_off:R.string.auto_updates),
+            getString(R.string.auto_updates),
             error.isEmpty()?"":getString(R.string.details_error_suffix,getString(R.string.vpn_error,error))));
-        install.setVisibility(!BuildConfig.EXPERIMENTAL_TCP&&Updates.apk(this).exists()?View.VISIBLE:View.GONE);
+        install.setVisibility(Updates.apk(this).exists()?View.VISIBLE:View.GONE);
     }
     private void diagnostic(){
-        NetworkDiagnostics.Snapshot snap=DnsVpn.diagnostics.snapshot();diagnosticButton.setEnabled(false);
+        NetworkDiagnostics.Snapshot snap=DnsVpn.diagnostics.snapshot();TcpHealth.State tcp=DnsVpn.tcpHealth.state();diagnosticButton.setEnabled(false);
         new Thread(()->{long measured;try{measured=android.os.Debug.getPss();}catch(RuntimeException e){measured=-1;}
-            final long pss=measured;runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){diagnosticButton.setEnabled(true);showDiagnostic(snap,pss);}});},"bp-diagnostic").start();
+            final long pss=measured;runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){diagnosticButton.setEnabled(true);showDiagnostic(snap,pss,tcp);}});},"bp-diagnostic").start();
     }
-    private void showDiagnostic(NetworkDiagnostics.Snapshot snap,long pss){
+    private void showDiagnostic(NetworkDiagnostics.Snapshot snap,long pss,TcpHealth.State tcp){
         String[] names={"UDP IPv4","UDP IPv6","TCP IPv4","TCP IPv6"};
         StringBuilder b=new StringBuilder(getString(R.string.brand_version,BuildConfig.VERSION_NAME)).append("\nMesures du tunnel courant / dernier tunnel, non persistées.\n");
+        b.append("État TCP : ").append(tcp).append("\n");
         for(int i=0;i<4;i++){
             long[] r=snap.rows[i];b.append("\n").append(names[i]).append(": ");
-            if(i>=2&&!BuildConfig.EXPERIMENTAL_TCP){b.append("désactivé\n");continue;}
             b.append("\nTraitements terminés : ").append(r[0]).append(" | Bloquées : ").append(r[1])
                 .append(" | Échecs de résolution : ").append(r[2]).append("\nLatence de traitement moyenne / max (ms) : ")
                 .append(r[0]==0?"—":Long.toString(snap.mean(i))).append(" / ").append(r[0]==0?"—":Long.toString(r[4]))

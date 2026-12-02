@@ -9,7 +9,7 @@ public final class RefreshJob extends JobService {
     private final android.os.Handler main=new android.os.Handler(android.os.Looper.getMainLooper());
     static void schedule(Context c){JobScheduler j=c.getSystemService(JobScheduler.class);ComponentName n=new ComponentName(c,RefreshJob.class);
         if(j.getPendingJob(FILTER)==null)j.schedule(new JobInfo.Builder(FILTER,n).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPeriodic(6*3600000L).setPersisted(true).build());
-        if(!BuildConfig.EXPERIMENTAL_TCP&&j.getPendingJob(APK)==null)j.schedule(new JobInfo.Builder(APK,n).setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED).setPeriodic(24*3600000L).setPersisted(true).build());
+        if(j.getPendingJob(APK)==null)j.schedule(new JobInfo.Builder(APK,n).setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED).setPeriodic(24*3600000L).setPersisted(true).build());
     }
     static boolean manual(Context c){
         JobScheduler j=c.getSystemService(JobScheduler.class);
@@ -30,7 +30,7 @@ public final class RefreshJob extends JobService {
                 if(!Thread.currentThread().isInterrupted())getSharedPreferences("bp",0).edit().putString("filter_status",outcome).apply();
             }
             if(Thread.currentThread().isInterrupted())return null;
-            if(id!=FILTER&&!BuildConfig.EXPERIMENTAL_TCP){String outcome;
+            if(id!=FILTER){String outcome;
                 try{outcome=Updates.check(this);}catch(Exception e){fail=true;outcome="Vérification APK indisponible ou rejetée";}
                 if(!Thread.currentThread().isInterrupted())getSharedPreferences("bp",0).edit().putString("apk_status",outcome).apply();
             }

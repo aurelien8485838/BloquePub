@@ -7,7 +7,6 @@
     <string name="filters_initial">Filtres intégrés / actualisation à effectuer</string>
     <string name="filters_date">Filtres : %1$s</string>
     <string name="auto_updates">Filtres : réseau disponible • APK : réseau non facturé</string>
-    <string name="test_updates_off">Mises à jour APK désactivées (test)</string>
     <string name="vpn_error">Erreur VPN : %1$s</string>
     <string name="refresh_report">%1$s\n%2$s\n%3$s</string>
     <string name="details_format">%1$s\n%2$s\n%3$s%4$s</string>
@@ -17,9 +16,7 @@
     <string name="pause_protection">Faire une pause</string>
     <string name="error_title">Le blocage est indisponible</string>
     <string name="retry">Réessayer</string>
-    <string name="app_name_tcp">Pépouze TCP (test)</string>
     <string name="brand_slogan">Naviguez pépouze.</string>
-    <string name="brand_tcp_warning">Moteur TCP expérimental — ne pas diffuser</string>
     <string name="brand_description">Filtrage DNS gratuit, sans root</string>
     <string name="brand_active_detail">Le filtrage DNS est actif. Certaines publicités peuvent rester visibles.</string>
     <string name="brand_pause_detail">Vous pouvez reprendre le blocage quand vous le souhaitez.</string>
@@ -33,4 +30,7 @@
     <string name="brand_version">Pépouze %1$s</string>
     <string name="brand_settings">Réglages et diagnostic</string>
     <string name="brand_limits">Un seul VPN à la fois. Certaines publicités et les DNS intégrés aux applications échappent au filtre. Les requêtes DNS autorisées sont transmises à Cloudflare ou Google via HTTPS. Pour un VPN permanent, utilisez les paramètres Android sans blocage hors VPN.</string>
+    <string name="tcp_starting">Initialisation du DNS TCP…</string>
+    <string name="tcp_degraded">Protection DNS UDP uniquement</string>
+    <string name="tcp_degraded_detail">Le moteur TCP est indisponible. Les requêtes TCP vers le DNS virtuel ne sont pas transmises. Faites une pause puis réactivez le blocage pour réessayer.</string>
 </resources>

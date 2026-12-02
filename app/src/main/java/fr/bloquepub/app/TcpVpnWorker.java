@@ -11,7 +11,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
-/** Experimental TUN-to-TCP worker. No Android classes; one thread per address family.
+/** DNS-only TUN-to-TCP worker. No Android classes; one thread per address family.
  * DNS I/O runs on a bounded resolver pool. No user data is logged. */
 public final class TcpVpnWorker implements AutoCloseable {
     public interface Resolve {byte[] resolve(byte[] query)throws IOException;}
@@ -27,6 +27,7 @@ public final class TcpVpnWorker implements AutoCloseable {
     private final ArrayBlockingQueue<byte[]> packets=new ArrayBlockingQueue<>(PACKETS);
     private final ArrayBlockingQueue<Reply> replies=new ArrayBlockingQueue<>(REPLIES);
     private final Thread thread;private volatile boolean closed;
+    private final Runnable ready;
     private final NetworkDiagnostics stats;private final int channel;
     public TcpVpnWorker(int family,MultiTcpTransport.Engine engine,Executor pool,Resolve resolve,Send send,
                         BooleanSupplier running,Consumer<Throwable> failed,LongSupplier clock){
@@ -34,6 +35,11 @@ public final class TcpVpnWorker implements AutoCloseable {
     }
     public TcpVpnWorker(int family,MultiTcpTransport.Engine engine,Executor pool,Resolve resolve,Send send,
                         BooleanSupplier running,Consumer<Throwable> failed,LongSupplier clock,NetworkDiagnostics stats){
+        this(family,engine,pool,resolve,send,running,failed,clock,stats,()->{});
+    }
+    public TcpVpnWorker(int family,MultiTcpTransport.Engine engine,Executor pool,Resolve resolve,Send send,
+                        BooleanSupplier running,Consumer<Throwable> failed,LongSupplier clock,NetworkDiagnostics stats,Runnable ready){
+        this.ready=java.util.Objects.requireNonNull(ready);
         this.stats=java.util.Objects.requireNonNull(stats);this.channel=NetworkDiagnostics.channel(true,family);
         if(family!=4&&family!=6)throw new IllegalArgumentException("Family");
         this.family=family;this.engine=engine;this.resolverPool=pool;this.resolve=resolve;this.send=send;
@@ -55,6 +61,7 @@ public final class TcpVpnWorker implements AutoCloseable {
     }
     private void run(){
         try(MultiTcpTransport tcp=new MultiTcpTransport(engine,family,new SecureRandom().nextLong(),this::submit,clock)){
+            if(alive())ready.run();
             long origin=clock.getAsLong();boolean busy=false;
             while(alive()&&!Thread.currentThread().isInterrupted()){
                 byte[] p=packets.poll(busy?20:250,TimeUnit.MILLISECONDS);
