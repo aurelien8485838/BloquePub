@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="protection_active">Protection active</string>
+    <string name="protection_reconnecting">Reconnexion…</string>
+    <string name="protection_inactive">Protection désactivée</string>
+    <string name="activate">Activer</string>
+    <string name="deactivate">Désactiver</string>
+    <string name="blocked_count">%1$d requêtes bloquées (session)</string>
+    <string name="filters_initial">Filtres intégrés / actualisation à effectuer</string>
+    <string name="filters_date">Filtres : %1$s</string>
+    <string name="auto_updates">Mises à jour automatiques sur Wi-Fi</string>
+    <string name="test_updates_off">Mises à jour APK désactivées (test)</string>
+    <string name="vpn_error">Erreur VPN : %1$s</string>
+    <string name="details_format">%1$s\n%2$s\n%3$s%4$s</string>
+    <string name="details_error_suffix">\n%1$s</string>
+</resources>

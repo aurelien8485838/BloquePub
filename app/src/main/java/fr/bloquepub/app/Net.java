@@ -8,7 +8,7 @@ final class Net {
         URL endpoint=new URL(url);
         if(!"https".equals(endpoint.getProtocol()))throw new IOException("HTTPS obligatoire");
         HttpsURLConnection c=(HttpsURLConnection)endpoint.openConnection();
-        c.setConnectTimeout(5000);c.setReadTimeout(7000);c.setInstanceFollowRedirects(false);c.setRequestProperty("User-Agent","BloquePub/1.3.3");return c;
+        c.setConnectTimeout(5000);c.setReadTimeout(7000);c.setInstanceFollowRedirects(false);c.setRequestProperty("User-Agent","BloquePub/1.3.5");return c;
     }
     static byte[] read(InputStream in,int max)throws IOException{
         try(InputStream s=in;ByteArrayOutputStream out=new ByteArrayOutputStream()){copy(s,out,max);return out.toByteArray();}

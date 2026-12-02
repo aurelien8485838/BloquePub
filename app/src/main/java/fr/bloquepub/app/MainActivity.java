@@ -17,9 +17,9 @@ public final class MainActivity extends Activity {
     private TextView text(String s,int size){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setGravity(Gravity.CENTER);t.setPadding(0,dp(8),0,dp(8));return t;}
     private Button button(LinearLayout l,String s,Runnable r){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setOnClickListener(v->r.run());l.addView(b,new LinearLayout.LayoutParams(-1,-2));return b;}
     @Override public void onCreate(Bundle b){super.onCreate(b);Notifications.channels(this);RefreshJob.schedule(this);new Thread(()->Updates.cleanup(this)).start();ScrollView scroll=new ScrollView(this);LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(dp(24),dp(32),dp(24),dp(24));scroll.addView(l);setContentView(scroll);
-        l.addView(text("BloquePub",32));l.addView(text("Protection DNS • gratuite et sans root",14));status=text("",24);l.addView(status);toggle=button(l,"Activer",()->{if(DnsVpn.active||DnsVpn.recovering){stopService(new Intent(this,DnsVpn.class));}else{Intent i=android.net.VpnService.prepare(this);if(i!=null)startActivityForResult(i,10);else startVpn();}});
+        l.addView(text(BuildConfig.EXPERIMENTAL_TCP?"BloquePub TCP (test)":"BloquePub",32));l.addView(text(BuildConfig.EXPERIMENTAL_TCP?"Moteur TCP expérimental — ne pas diffuser":"Protection DNS • gratuite et sans root",14));status=text("",24);l.addView(status);toggle=button(l,"Activer",()->{if(DnsVpn.active||DnsVpn.recovering){stopService(new Intent(this,DnsVpn.class));}else{Intent i=android.net.VpnService.prepare(this);if(i!=null)startActivityForResult(i,10);else startVpn();}});
         count=text("",20);l.addView(count);details=text("",14);l.addView(details);
-        button(l,"Actualiser les filtres et vérifier l’APK",()->{RefreshJob.manual(this);getSharedPreferences("bp",0).edit().putString("refresh_status","Vérification programmée…").apply();render();});
+        button(l,BuildConfig.EXPERIMENTAL_TCP?"Actualiser les filtres":"Actualiser les filtres et vérifier l’APK",()->{RefreshJob.manual(this);getSharedPreferences("bp",0).edit().putString("refresh_status","Vérification programmée…").apply();render();});
         install=button(l,"Installer la mise à jour",this::installUpdate);
         button(l,"Exceptions de domaines",this::exceptions);
         button(l,"Applications à exclure",this::appExceptions);
@@ -33,7 +33,20 @@ public final class MainActivity extends Activity {
     @Override protected void onActivityResult(int r,int c,Intent d){super.onActivityResult(r,c,d);if(r==10&&c==RESULT_OK)startVpn();}
     @Override protected void onResume(){super.onResume();h.removeCallbacks(tick);h.post(tick);}
     @Override protected void onPause(){h.removeCallbacks(tick);super.onPause();}
-    private void render(){boolean active=DnsVpn.active;status.setText(active?"Protection active":DnsVpn.recovering?"Reconnexion…":"Protection désactivée");status.setTextColor(active?0xff66d9a0:Color.LTGRAY);toggle.setText(active||DnsVpn.recovering?"Désactiver":"Activer");count.setText(DnsVpn.blocked.get()+" requêtes bloquées (session)");long t=getSharedPreferences("bp",0).getLong("filters",0);details.setText((t==0?"Filtres intégrés / actualisation à effectuer":"Filtres : "+DateFormat.getDateTimeInstance().format(new Date(t)))+"\n"+getSharedPreferences("bp",0).getString("refresh_status","")+"\nMises à jour automatiques sur Wi-Fi"+(getSharedPreferences("bp",0).getString("vpn_error","").isEmpty()?"":"\nErreur VPN : "+getSharedPreferences("bp",0).getString("vpn_error","")));install.setVisibility(Updates.apk(this).exists()?View.VISIBLE:View.GONE);}
+    private void render(){
+        boolean active=DnsVpn.active;
+        status.setText(active?R.string.protection_active:DnsVpn.recovering?R.string.protection_reconnecting:R.string.protection_inactive);
+        status.setTextColor(active?0xff66d9a0:Color.LTGRAY);
+        toggle.setText(active||DnsVpn.recovering?R.string.deactivate:R.string.activate);
+        count.setText(getString(R.string.blocked_count,DnsVpn.blocked.get()));
+        android.content.SharedPreferences prefs=getSharedPreferences("bp",0);
+        long t=prefs.getLong("filters",0);String error=prefs.getString("vpn_error","");
+        String filter=t==0?getString(R.string.filters_initial):getString(R.string.filters_date,DateFormat.getDateTimeInstance().format(new Date(t)));
+        details.setText(getString(R.string.details_format,filter,prefs.getString("refresh_status",""),
+            getString(BuildConfig.EXPERIMENTAL_TCP?R.string.test_updates_off:R.string.auto_updates),
+            error.isEmpty()?"":getString(R.string.details_error_suffix,getString(R.string.vpn_error,error))));
+        install.setVisibility(!BuildConfig.EXPERIMENTAL_TCP&&Updates.apk(this).exists()?View.VISIBLE:View.GONE);
+    }
     private void exceptions(){EditText e=new EditText(this);e.setHint("exemple.fr, autre.fr");e.setText(getSharedPreferences("bp",0).getString("exceptions",""));new AlertDialog.Builder(this).setTitle("Domaines à autoriser").setView(e).setNegativeButton("Annuler",null).setPositiveButton("Enregistrer",(d,w)->{getSharedPreferences("bp",0).edit().putString("exceptions",e.getText().toString()).apply();new Thread(()->{try{Rules.load(this);}catch(Exception ignored){}}).start();}).show();}
     private void appExceptions(){
         java.util.TreeMap<String,String> apps=new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);

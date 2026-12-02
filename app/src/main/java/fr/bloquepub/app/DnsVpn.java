@@ -85,15 +85,29 @@ public final class DnsVpn extends VpnService {
         }catch(Exception e){closeTunnel();recovering=false;getSharedPreferences("bp",0).edit().putString("vpn_error",e.getClass().getSimpleName()).apply();stopSelf();return START_NOT_STICKY;}
     }
     private void loop(ParcelFileDescriptor fd,ThreadPoolExecutor pool,long token,Resolver localResolver){
+        TcpVpnWorker tcp4=null,tcp6=null;
         try{
             Rules.load(this);if(generation!=token)return;FileInputStream in=new FileInputStream(fd.getFileDescriptor());FileOutputStream out=new FileOutputStream(fd.getFileDescriptor());byte[] buf=new byte[1501];
+            if(BuildConfig.EXPERIMENTAL_TCP){
+                TcpVpnWorker.Resolve dns=q->resolveDns(q,localResolver);
+                TcpVpnWorker.Send output=packet->{synchronized(out){if(generation==token)out.write(packet);}};
+                java.util.function.Consumer<Throwable> failure=e->MAIN.post(()->tunnelFailed(token,"Transport TCP expérimental interrompu"));
+                tcp4=new TcpVpnWorker(4,MultiTcpTransport.nativeEngine(),pool,dns,output,()->generation==token,failure,SystemClock::elapsedRealtime);
+                tcp6=new TcpVpnWorker(6,MultiTcpTransport.nativeEngine(),pool,dns,output,()->generation==token,failure,SystemClock::elapsedRealtime);
+            }
             while(generation==token&&!Thread.currentThread().isInterrupted()){
-                int n=in.read(buf);if(n<0)break;if(n>1500)continue;Packet p=Packet.parse(buf,n);if(p==null)continue;Dns.Question q=Dns.question(p.query);if(q==null)continue;
+                int n=in.read(buf);if(n<0)break;if(n>1500)continue;
+                if(BuildConfig.EXPERIMENTAL_TCP){int family=TcpIpPacket.family(buf,n);if(family!=0){(family==4?tcp4:tcp6).offer(buf,n);continue;}}
+                Packet p=Packet.parse(buf,n);if(p==null)continue;Dns.Question q=Dns.question(p.query);if(q==null)continue;
                 long queued=SystemClock.elapsedRealtime();
-                Runnable task=()->{if(generation!=token||Thread.currentThread().isInterrupted())return;byte[] r;try{if(SystemClock.elapsedRealtime()-queued>2000)throw new IOException("Requête expirée");if(Rules.snapshot.blocked(q.name)){blocked.incrementAndGet();r=Dns.error(p.query,q,3);}else r=localResolver.resolve(p.query);}catch(Exception e){r=Dns.error(p.query,q,2);}send(out,p,r,q,token);};
+                Runnable task=()->{if(generation!=token||Thread.currentThread().isInterrupted())return;byte[] r;try{if(SystemClock.elapsedRealtime()-queued>2000)throw new IOException("Requête expirée");r=resolveDns(p.query,localResolver);}catch(Exception e){r=Dns.error(p.query,q,2);}send(out,p,r,q,token);};
                 try{pool.execute(task);}catch(RejectedExecutionException e){send(out,p,Dns.error(p.query,q,2),q,token);}
             }
-        }catch(Exception e){if(generation==token)getSharedPreferences("bp",0).edit().putString("vpn_error","Tunnel interrompu").apply();}finally{MAIN.post(()->tunnelFailed(token,"Tunnel interrompu"));}
+        }catch(Exception e){if(generation==token)getSharedPreferences("bp",0).edit().putString("vpn_error","Tunnel interrompu").apply();}finally{if(tcp4!=null)tcp4.close();if(tcp6!=null)tcp6.close();MAIN.post(()->tunnelFailed(token,"Tunnel interrompu"));}
+    }
+    private byte[] resolveDns(byte[] query,Resolver r)throws IOException{
+        Dns.Question q=Dns.question(query);if(q==null)throw new IOException("Requête DNS invalide");
+        if(Rules.snapshot.blocked(q.name)){blocked.incrementAndGet();return Dns.error(query,q,3);}return r.resolve(query);
     }
     private void send(FileOutputStream out,Packet p,byte[] r,Dns.Question q,long token){
         // Respect the client UDP limit as well as the tunnel MTU. TCP fallback remains pending.

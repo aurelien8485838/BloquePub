@@ -1,15 +1,22 @@
 plugins { id 'com.android.application' }
+def experimentalTcp = providers.gradleProperty('experimentalTcp').getOrElse('false') == 'true'
 android {
+    buildFeatures { buildConfig true }
     namespace 'fr.bloquepub.app'
     compileSdk 35
     defaultConfig {
         applicationId 'fr.bloquepub.app'
         minSdk 26
         targetSdk 35
-        versionCode 8
-        versionName '1.3.4'
+        versionCode 9
+        versionName '1.3.5'
+        buildConfigField 'boolean', 'EXPERIMENTAL_TCP', 'false'
+        manifestPlaceholders = [appLabel: 'BloquePub']
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    if (experimentalTcp) {
+        sourceSets { debug { jniLibs.srcDir 'src/tcpExperimental/jniLibs' } }
+    }
     signingConfigs {
         if (System.getenv('BP_KEYSTORE')) {
             release {
@@ -21,11 +28,32 @@ android {
         }
     }
     buildTypes {
+        debug {
+            if (experimentalTcp) {
+                applicationIdSuffix '.tcp'
+                buildConfigField 'boolean', 'EXPERIMENTAL_TCP', 'true'
+                manifestPlaceholders = [appLabel: 'BloquePub TCP (test)']
+            }
+        }
         release {
             minifyEnabled true
             shrinkResources true
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             if (System.getenv('BP_KEYSTORE')) signingConfig signingConfigs.release
         }
     }
+}
+
+if (experimentalTcp) {
+    def verifyTcpLibraries = tasks.register('verifyTcpLibraries') {
+        doLast {
+            ['arm64-v8a', 'armeabi-v7a', 'x86', 'x86_64'].each { abi ->
+                def lib = file("src/tcpExperimental/jniLibs/${abi}/libbloquepub_tcp_spike.so")
+                if (!lib.isFile() || lib.length() == 0) {
+                    throw new GradleException("Missing experimental TCP library: ${abi}")
+                }
+            }
+        }
+    }
+    tasks.matching { it.name == 'preDebugBuild' }.configureEach { dependsOn verifyTcpLibraries }
 }

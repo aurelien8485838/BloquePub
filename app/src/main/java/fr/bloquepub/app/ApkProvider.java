@@ -6,7 +6,7 @@ import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
 import java.io.*;
 public final class ApkProvider extends ContentProvider {
-    static final Uri URI=Uri.parse("content://fr.bloquepub.app.apk/BloquePub.apk");
+    static final Uri URI=Uri.parse("content://"+BuildConfig.APPLICATION_ID+".apk/BloquePub.apk");
     @Override public boolean onCreate(){return true;}
     @Override public String getType(Uri u){return URI.equals(u)?"application/vnd.android.package-archive":null;}
     @Override public ParcelFileDescriptor openFile(Uri u,String mode)throws FileNotFoundException{if(!URI.equals(u)||!"r".equals(mode))throw new FileNotFoundException();return ParcelFileDescriptor.open(Updates.apk(getContext()),ParcelFileDescriptor.MODE_READ_ONLY);}

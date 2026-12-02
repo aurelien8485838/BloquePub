@@ -1,0 +1,68 @@
+package fr.bloquepub.app;
+
+import java.io.IOException;
+import java.security.SecureRandom;
+import java.util.Arrays;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.LongSupplier;
+
+/** Experimental TUN-to-TCP worker. No Android classes; one thread per address family.
+ * DNS I/O runs on the shared, bounded resolver pool. No user data is logged. */
+public final class TcpVpnWorker implements AutoCloseable {
+    public interface Resolve {byte[] resolve(byte[] query)throws IOException;}
+    public interface Send {void packet(byte[] packet)throws IOException;}
+    private static final int PACKETS=16, REPLIES=8;
+    private static final class Reply {
+        final long connection,request;final byte[] data;
+        Reply(long c,long r,byte[] b){connection=c;request=r;data=b;}
+    }
+    private final int family;private final MultiTcpTransport.Engine engine;
+    private final Executor resolverPool;private final Resolve resolve;private final Send send;
+    private final BooleanSupplier running;private final Consumer<Throwable> failed;private final LongSupplier clock;
+    private final ArrayBlockingQueue<byte[]> packets=new ArrayBlockingQueue<>(PACKETS);
+    private final ArrayBlockingQueue<Reply> replies=new ArrayBlockingQueue<>(REPLIES);
+    private final Thread thread;private volatile boolean closed;
+    public TcpVpnWorker(int family,MultiTcpTransport.Engine engine,Executor pool,Resolve resolve,Send send,
+                        BooleanSupplier running,Consumer<Throwable> failed,LongSupplier clock){
+        if(family!=4&&family!=6)throw new IllegalArgumentException("Family");
+        this.family=family;this.engine=engine;this.resolverPool=pool;this.resolve=resolve;this.send=send;
+        this.running=running;this.failed=failed;this.clock=clock;
+        thread=new Thread(this::run,"bp-tcp-"+family);thread.start();
+    }
+    private boolean alive(){return !closed&&running.getAsBoolean();}
+    /** Queue full means packet loss; smoltcp/client retransmission handles it. */
+    public boolean offer(byte[] packet,int len){if(!alive()||TcpIpPacket.family(packet,len)!=family)return false;return packets.offer(Arrays.copyOf(packet,len));}
+    private void submit(long c,long r,byte[] query){
+        Runnable task=()->{
+            if(!alive())return;byte[] response;
+            try{response=resolve.resolve(query);if(response==null||response.length>65535||!Dns.validResponse(query,response))throw new IOException("Invalid response");}
+            catch(IOException|RuntimeException e){response=Dns.error(query,Dns.question(query),2);}
+            if(alive())replies.offer(new Reply(c,r,response)); // bounded; a lost reply expires safely
+        };
+        try{resolverPool.execute(task);}catch(RejectedExecutionException e){if(alive())replies.offer(new Reply(c,r,Dns.error(query,Dns.question(query),2)));}
+    }
+    private void run(){
+        try(MultiTcpTransport tcp=new MultiTcpTransport(engine,family,new SecureRandom().nextLong(),this::submit,clock)){
+            long origin=clock.getAsLong();boolean busy=false;
+            while(alive()&&!Thread.currentThread().isInterrupted()){
+                byte[] p=packets.poll(busy?20:250,TimeUnit.MILLISECONDS);
+                if(p!=null){tcp.offer(p);for(int i=1;i<PACKETS;i++){p=packets.poll();if(p==null)break;tcp.offer(p);}}
+                for(int i=0;i<REPLIES;i++){Reply r=replies.poll();if(r==null)break;tcp.reply(r.connection,r.request,r.data);}
+                if(!alive())break;
+                busy=tcp.poll(Math.max(0,clock.getAsLong()-origin));
+                // Bound the drain as well, even if a native defect reports infinite data.
+                for(int i=0;i<PACKETS&&alive();i++){byte[] b=tcp.take();if(b.length==0)break;send.packet(b);}
+            }
+        }catch(InterruptedException e){Thread.currentThread().interrupt();if(alive())failed.accept(e);}
+        catch(IOException|RuntimeException|LinkageError e){if(alive())failed.accept(e);}
+        finally{closed=true;packets.clear();replies.clear();}
+    }
+    public void close(){closed=true;thread.interrupt();packets.clear();replies.clear();}
+    /** Test/diagnostic only: never join a worker on the Android main looper. */
+    public boolean awaitStop(long millis)throws InterruptedException{thread.join(millis);return !thread.isAlive();}
+}

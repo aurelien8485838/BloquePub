@@ -9,3 +9,5 @@ local.properties
 experimental/smoltcp/target/
 
 experimental/smoltcp/classes/
+
+app/src/tcpExperimental/jniLibs/

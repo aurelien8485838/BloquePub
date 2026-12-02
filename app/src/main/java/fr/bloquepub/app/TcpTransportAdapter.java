@@ -25,7 +25,7 @@ public final class TcpTransportAdapter {
     private final Map<Long,State> active=new HashMap<>();
     private long highest, nextRequest;
     private static final class State {
-        final long id; long deadline, request; boolean waiting; byte[] output; int offset;
+        final long id; long deadline, request; boolean waiting, drained; byte[] output; int offset;
         State(long id){this.id=id;}
     }
     public TcpTransportAdapter(Transport transport,Queries queries,LongSupplier clock){
@@ -49,7 +49,7 @@ public final class TcpTransportAdapter {
                     if(s.offset==s.output.length){s.output=null;s.offset=0;sessions.touch(s.id);}continue;}
                 if(s.waiting)continue;
                 byte[] chunk=transport.read(c);if(chunk==null||chunk.length>CHUNK)throw new IOException("Invalid read");
-                if(chunk.length==0)continue;byte[] query=sessions.feed(s.id,chunk);
+                s.drained=chunk.length==0;if(s.drained)continue;byte[] query=sessions.feed(s.id,chunk);
                 if(query!=null){s.waiting=true;s.deadline=clock.getAsLong()+15000;if(nextRequest==Long.MAX_VALUE)throw new IOException("Request IDs exhausted");s.request=++nextRequest;queries.submit(c,s.request,query);}
             }catch(IOException|RuntimeException e){abort(c);}
         }
@@ -59,5 +59,6 @@ public final class TcpTransportAdapter {
         try{if(clock.getAsLong()>=s.deadline)throw new IOException("Expired reply");s.output=sessions.reply(s.id,response);s.waiting=false;s.offset=0;s.deadline=clock.getAsLong()+10000;return true;}
         catch(IOException|RuntimeException e){abort(connection);return false;}
     }
+    public boolean canFinish(long connection){check();State s=active.get(connection);return s!=null&&s.drained&&!s.waiting&&s.output==null&&sessions.atBoundary(s.id);}
     public void closeAll(){check();for(long c:active.keySet().stream().mapToLong(Long::longValue).toArray())abort(c);}
 }

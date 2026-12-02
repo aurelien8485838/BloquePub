@@ -22,7 +22,12 @@ jobs:
       - uses: android-actions/setup-android@v4.0.3
       - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - run: bash scripts/test.sh
+      - run: python3 scripts/test-ci-checks.py
       - run: gradle --no-daemon :app:lintDebug :app:assembleDebug :app:assembleRelease
+      - name: Verify ordinary APK stays native-free
+        run: |
+          python3 scripts/check-tcp-apk.py --ordinary app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@v4
         with:
           name: BloquePub-test
@@ -37,7 +42,7 @@ jobs:
           if-no-files-found: warn
   release:
     # Publication disabled for development builds; enable only after validation.
-    if: ${{ false }} # 1.3.4: hard lock; TCP and Android validation pending
+    if: ${{ false }} # 1.3.5: hard lock; device tests and TCP validation pending
     needs: test-build
     runs-on: ubuntu-latest
     permissions:

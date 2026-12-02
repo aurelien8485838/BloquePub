@@ -52,5 +52,6 @@ public final class TcpSessions {
         if(s.pending==null||response==null||response.length>MAX_MESSAGE||!Dns.validResponse(s.pending,response)){close(id);throw new IOException("Invalid response");}
         byte[] frame=TcpDnsFraming.encode(response);s.pending=null;s.touched=clock.getAsLong();return frame;
     }
+    public boolean atBoundary(long id){check();Session s=sessions.get(id);return s!=null&&s.pending==null&&s.framing.atBoundary();}
     public void eof(long id)throws IOException{check();Session s=get(id);try{s.framing.endOfStream();if(s.pending!=null)throw new IOException("Request pending at EOF");}finally{close(id);}}
 }
