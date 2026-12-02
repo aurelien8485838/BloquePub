@@ -25,7 +25,7 @@ public final class TcpTransportAdapter {
     private final Map<Long,State> active=new HashMap<>();
     private long highest, nextRequest;
     private static final class State {
-        final long id; long deadline, request; boolean waiting, drained; byte[] output; int offset;
+        final long id; long deadline, request; boolean waiting, drained; byte[] output, input; int offset, inputOffset;
         State(long id){this.id=id;}
     }
     public TcpTransportAdapter(Transport transport,Queries queries,LongSupplier clock){
@@ -48,9 +48,17 @@ public final class TcpTransportAdapter {
                     if(written<0||written>n)throw new IOException("Invalid write count");s.offset+=written;
                     if(s.offset==s.output.length){s.output=null;s.offset=0;sessions.touch(s.id);}continue;}
                 if(s.waiting)continue;
-                byte[] chunk=transport.read(c);if(chunk==null||chunk.length>CHUNK)throw new IOException("Invalid read");
-                s.drained=chunk.length==0;if(s.drained)continue;byte[] query=sessions.feed(s.id,chunk);
-                if(query!=null){s.waiting=true;s.deadline=clock.getAsLong()+15000;if(nextRequest==Long.MAX_VALUE)throw new IOException("Request IDs exhausted");s.request=++nextRequest;queries.submit(c,s.request,query);}
+                // Retain at most one CHUNK of surplus; one in-flight DNS query per socket.
+                // Leave subsequent data in the TCP receive window until the reply is sent.
+                if(s.input==null){byte[] chunk=transport.read(c);if(chunk==null||chunk.length>CHUNK)throw new IOException("Invalid read");
+                    s.drained=chunk.length==0;if(s.drained)continue;s.input=chunk;s.inputOffset=0;}
+                while(s.input!=null&&!s.waiting){
+                    int n=Math.min(sessions.bytesNeeded(s.id),s.input.length-s.inputOffset);
+                    if(n<=0)throw new IOException("Invalid framing progress");
+                    byte[] query=sessions.feed(s.id,Arrays.copyOfRange(s.input,s.inputOffset,s.inputOffset+n));s.inputOffset+=n;
+                    if(s.inputOffset==s.input.length){s.input=null;s.inputOffset=0;}
+                    if(query!=null){s.waiting=true;s.deadline=clock.getAsLong()+15000;if(nextRequest==Long.MAX_VALUE)throw new IOException("Request IDs exhausted");s.request=++nextRequest;queries.submit(c,s.request,query);}
+                }
             }catch(IOException|RuntimeException e){abort(c);}
         }
     }
@@ -59,6 +67,6 @@ public final class TcpTransportAdapter {
         try{if(clock.getAsLong()>=s.deadline)throw new IOException("Expired reply");s.output=sessions.reply(s.id,response);s.waiting=false;s.offset=0;s.deadline=clock.getAsLong()+10000;return true;}
         catch(IOException|RuntimeException e){abort(connection);return false;}
     }
-    public boolean canFinish(long connection){check();State s=active.get(connection);return s!=null&&s.drained&&!s.waiting&&s.output==null&&sessions.atBoundary(s.id);}
+    public boolean canFinish(long connection){check();State s=active.get(connection);return s!=null&&s.input==null&&s.drained&&!s.waiting&&s.output==null&&sessions.atBoundary(s.id);}
     public void closeAll(){check();for(long c:active.keySet().stream().mapToLong(Long::longValue).toArray())abort(c);}
 }

@@ -14,11 +14,18 @@ public final class NativeMultiSmoke {
     private static int i32(byte[] b,int at){return (b[at]&255)<<24|(b[at+1]&255)<<16|(b[at+2]&255)<<8|(b[at+3]&255);}
     private static void put32(byte[] b,int at,int v){b[at]=(byte)(v>>>24);b[at+1]=(byte)(v>>>16);b[at+2]=(byte)(v>>>8);b[at+3]=(byte)v;}
     private static byte[] query(int id){return new byte[]{(byte)(id>>>8),(byte)id,1,0,0,1,0,0,0,0,0,0,1,97,0,0,1,0,1};}
+    private static byte[] join(byte[] a,byte[] b){byte[] out=Arrays.copyOf(a,a.length+b.length);System.arraycopy(b,0,out,a.length,b.length);return out;}
     private static final class Peer {
         final int family,port,initial;final byte[] query,frame,expected;
         int seq,ack;boolean connected,finished,finSent;
         final ByteArrayOutputStream data=new ByteArrayOutputStream();
-        Peer(int family,int port,int id){this.family=family;this.port=port;this.initial=10000+port*3;seq=initial;query=query(id);frame=TcpDnsFraming.encode(query);expected=TcpDnsFraming.encode(Dns.error(query,Dns.question(query),3));}
+        Peer(int family,int port,int id,boolean pipeline){
+            this.family=family;this.port=port;this.initial=10000+port*3;seq=initial;query=query(id);
+            byte[] first=TcpDnsFraming.encode(query),answer=TcpDnsFraming.encode(Dns.error(query,Dns.question(query),3));
+            byte[] next=query(id+100);
+            frame=pipeline?join(first,TcpDnsFraming.encode(next)):first;
+            expected=pipeline?join(answer,TcpDnsFraming.encode(Dns.error(next,Dns.question(next),3))):answer;
+        }
         byte[] segment(int flags,byte[] payload){
             int h=family==4?20:40;byte[] b=new byte[h+20+payload.length];byte[] server=family==4?Packet.SERVER:Packet.SERVER6;int src=family==4?12:8,dst=family==4?16:24;
             System.arraycopy(server,0,b,src,server.length);b[src+server.length-1]=1;System.arraycopy(server,0,b,dst,server.length);
@@ -40,11 +47,11 @@ public final class NativeMultiSmoke {
         }
     }
     private static final class Job {final long c,r;final byte[] q;Job(long c,long r,byte[] q){this.c=c;this.r=r;this.q=q;}}
-    private static void family(int family)throws Exception{
-        AtomicLong clock=new AtomicLong();ArrayDeque<Job> jobs=new ArrayDeque<>();Set<Long> identities=new HashSet<>();
-        try(MultiTcpTransport tcp=new MultiTcpTransport(MultiTcpTransport.nativeEngine(),family,111+family,(c,r,q)->{require(identities.add(c),"duplicate connection identity");jobs.add(new Job(c,r,q));},clock::get)){
+    private static void family(int family,boolean pipeline)throws Exception{
+        AtomicLong clock=new AtomicLong();ArrayDeque<Job> jobs=new ArrayDeque<>();Map<Long,Integer> identities=new HashMap<>();Set<Long> requests=new HashSet<>();
+        try(MultiTcpTransport tcp=new MultiTcpTransport(MultiTcpTransport.nativeEngine(),family,111+family,(c,r,q)->{int n=identities.merge(c,1,Integer::sum);require(n<=(pipeline?2:1),"connection identity reused");require(requests.add(r),"duplicate request identity");jobs.add(new Job(c,r,q));},clock::get)){
             for(int round=0;round<2;round++){
-                Map<Integer,Peer> peers=new HashMap<>();for(int i=0;i<4;i++){Peer p=new Peer(family,41000+round*10+i,round*4+i+1);peers.put(p.port,p);p.syn(tcp);}
+                Map<Integer,Peer> peers=new HashMap<>();for(int i=0;i<4;i++){Peer p=new Peer(family,41000+round*10+i,round*4+i+1,pipeline);peers.put(p.port,p);p.syn(tcp);}
                 boolean done=false;
                 for(int tick=0;tick<3000;tick++){
                     long now=clock.addAndGet(5);tcp.poll(now);
@@ -56,12 +63,19 @@ public final class NativeMultiSmoke {
                 // Process peer's final ACK and re-arm listeners before the next round.
                 for(int i=0;i<10;i++){tcp.poll(clock.addAndGet(5));for(int j=0;j<16;j++){byte[] b=tcp.take();if(b.length==0)break;}}
                 require(identities.size()==4*(round+1),"connection count");
+                require(requests.size()==4*(round+1)*(pipeline?2:1),"request count");
+                require(identities.values().stream().allMatch(n->n==(pipeline?2:1)),"requests per connection");
             }
         }
     }
-    public static void main(String[] args)throws Exception{
+    private static void both(boolean pipeline)throws Exception{
         ExecutorService pool=Executors.newFixedThreadPool(2);
-        try{Future<?> v4=pool.submit(()->{try{family(4);}catch(Exception e){throw new RuntimeException(e);}});Future<?> v6=pool.submit(()->{try{family(6);}catch(Exception e){throw new RuntimeException(e);}});v4.get(30,TimeUnit.SECONDS);v6.get(30,TimeUnit.SECONDS);}finally{pool.shutdownNow();}
+        try{Future<?> v4=pool.submit(()->{try{family(4,pipeline);}catch(Exception e){throw new RuntimeException(e);}});Future<?> v6=pool.submit(()->{try{family(6,pipeline);}catch(Exception e){throw new RuntimeException(e);}});v4.get(30,TimeUnit.SECONDS);v6.get(30,TimeUnit.SECONDS);}finally{pool.shutdownNow();}
+        }
+    public static void main(String[] args)throws Exception{
+        both(false);
         System.out.println("JNI multi TCP OK: 16 DNS exchanges, four simultaneous connections per family, two generations of slots");
+        both(true);
+        System.out.println("JNI pipeline OK: 32 DNS exchanges, two queued requests per connection, both IP families");
     }
 }

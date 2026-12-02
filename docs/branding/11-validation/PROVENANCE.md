@@ -1,0 +1,2 @@
+# Provenance
+Les deux planches V1 ont été générées dans la conversation et sont conservées comme références. Le logo V2, ses lettres monolignes, les expressions, les formes décoratives et les maquettes sont des dessins SVG recréés pour ce projet ; ils ne sont pas une vectorisation exacte. Les pictogrammes UI proviennent du kit V1 et ont été conservés. Pas de police redistribuée. Les droits et la disponibilité du nom ne sont pas certifiés ; une validation juridique reste nécessaire. Les visuels ne représentent pas un produit compilé.

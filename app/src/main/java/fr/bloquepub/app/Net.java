@@ -8,7 +8,7 @@ final class Net {
         URL endpoint=new URL(url);
         if(!"https".equals(endpoint.getProtocol()))throw new IOException("HTTPS obligatoire");
         HttpsURLConnection c=(HttpsURLConnection)endpoint.openConnection();
-        c.setConnectTimeout(5000);c.setReadTimeout(7000);c.setInstanceFollowRedirects(false);c.setRequestProperty("User-Agent","BloquePub/1.3.5");return c;
+        c.setConnectTimeout(5000);c.setReadTimeout(7000);c.setInstanceFollowRedirects(false);c.setRequestProperty("User-Agent","Pepouze/1.3.6");return c;
     }
     static byte[] read(InputStream in,int max)throws IOException{
         try(InputStream s=in;ByteArrayOutputStream out=new ByteArrayOutputStream()){copy(s,out,max);return out.toByteArray();}
@@ -28,9 +28,13 @@ final class Net {
             }catch(IOException e){last=e;}finally{if(c!=null)c.disconnect();}
         }if(dnsFailure!=null)return dnsFailure;throw last==null?new IOException():last;
     }
+    static final class HttpStatusException extends IOException {
+        final int status;
+        HttpStatusException(int status){super("HTTP "+status);this.status=status;}
+    }
     static HttpsURLConnection get(String url,boolean redirect)throws IOException{
         for(int i=0;i<5;i++){HttpsURLConnection c=open(url);int code;String next;try{code=c.getResponseCode();if(code==200)return c;next=c.getHeaderField("Location");}catch(IOException|RuntimeException e){c.disconnect();throw e;}c.disconnect();
-            if(!redirect||code<300||code>=400||next==null)throw new IOException("HTTP "+code);
+            if(!redirect||code<300||code>=400||next==null)throw new HttpStatusException(code);
             URL u=new URL(next);String h=u.getHost();if(!u.getProtocol().equals("https")||!(h.equals("github.com")||h.equals("release-assets.githubusercontent.com")||h.equals("objects.githubusercontent.com")))throw new IOException("Redirection refusée");url=next;
         }throw new IOException("Redirections excessives");
     }

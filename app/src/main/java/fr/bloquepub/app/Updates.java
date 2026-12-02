@@ -19,15 +19,17 @@ final class Updates {
         return next!=null&&c.getPackageName().equals(next.packageName)&&version(next)>version(current)&&!signatures(current).isEmpty()&&signatures(current).equals(signatures(next));
     }catch(Exception e){return false;}}
     static synchronized void cleanup(Context c){File f=apk(c);if(f.exists()&&!valid(c,f))f.delete();}
-    static synchronized void check(Context c)throws Exception{
-        javax.net.ssl.HttpsURLConnection con=Net.get(API,false);JSONObject json;try{json=new JSONObject(new String(Net.read(con.getInputStream(),1024*1024),"UTF-8"));}finally{con.disconnect();}
-        String tag=json.getString("tag_name");if(!tag.matches("v[0-9]+\\.[0-9]+\\.[0-9]+")||json.optBoolean("prerelease")||json.optBoolean("draft"))return;
+    static synchronized String check(Context c)throws Exception{
+        javax.net.ssl.HttpsURLConnection con;
+        try{con=Net.get(API,false);}catch(Net.HttpStatusException e){if(e.status==404)return "Aucune publication accessible";throw e;}
+        JSONObject json;try{json=new JSONObject(new String(Net.read(con.getInputStream(),1024*1024),"UTF-8"));}finally{con.disconnect();}
+        String tag=json.getString("tag_name");if(!tag.matches("v[0-9]+\\.[0-9]+\\.[0-9]+")||json.optBoolean("prerelease")||json.optBoolean("draft"))return "Publication non éligible";
         String installed=c.getPackageManager().getPackageInfo(c.getPackageName(),0).versionName;
-        if(!newer(tag.substring(1),installed))return;
+        if(!newer(tag.substring(1),installed))return "Aucune version plus récente";
         JSONArray assets=json.getJSONArray("assets");String digest=null;boolean found=false;
         for(int i=0;i<assets.length();i++){JSONObject a=assets.getJSONObject(i);if(a.getString("name").equals("BloquePub.apk")){found=true;digest=a.optString("digest","");}}
-        if(!found)return;
-        File f=apk(c);if(valid(c,f)&&tag.substring(1).equals(archiveVersion(c,f))){Notifications.update(c);return;}
+        if(!found)return "APK officiel absent";
+        File f=apk(c);if(valid(c,f)&&tag.substring(1).equals(archiveVersion(c,f))){Notifications.update(c);return "Mise à jour vérifiée, prête à installer";}
         if(digest==null||!digest.matches("sha256:[0-9a-fA-F]{64}")){
             con=Net.get(BASE+tag+"/BloquePub.apk.sha256",true);
             try{String checksum=new String(Net.read(con.getInputStream(),1024),java.nio.charset.StandardCharsets.US_ASCII).trim();
@@ -40,7 +42,8 @@ final class Updates {
             try(InputStream in=con.getInputStream();FileOutputStream out=new FileOutputStream(tmp)){Net.copy(in,out,30*1024*1024);out.getFD().sync();}
             if(!digest.substring(7).equalsIgnoreCase(sha(tmp)))throw new IOException("SHA-256 incorrect");
             if(!valid(c,tmp)||!tag.substring(1).equals(archiveVersion(c,tmp)))throw new IOException("Signature, paquet ou version invalide");
-            if(!tmp.renameTo(f))throw new IOException("Enregistrement impossible");Notifications.update(c);
+            if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+            if(!tmp.renameTo(f))throw new IOException("Enregistrement impossible");Notifications.update(c);return "Mise à jour vérifiée, prête à installer";
         }finally{con.disconnect();tmp.delete();}
     }
     static String archiveVersion(Context c,File f){PackageInfo p=c.getPackageManager().getPackageArchiveInfo(f.getPath(),0);return p==null?"":p.versionName;}

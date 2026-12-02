@@ -1,14 +1,15 @@
-BloquePub 1.3.5 — tests exécutés localement
-Java:
-45 assertions OK; 100000 entrées aléatoires sans exception
-32 assertions réseau OK; 100000 réponses mutées sans exception
+BloquePub 1.3.6 — tests locaux réellement exécutés
+
+45 assertions OK; 100000 entr?es al?atoires sans exception
+32 assertions r?seau OK; 100000 r?ponses mut?es sans exception
 53 assertions de reprise OK
-48 assertions TCP framing/IPv6 OK; 20000 flux et 20000 paquets IPv6 mutés
+48 assertions TCP framing/IPv6 OK; 20000 flux et 20000 paquets IPv6 mut?s
 TCP sessions: 32 assertions OK
 TCP transport adapter: 37 assertions OK
-Multi TCP + routing: 42 assertions OK; 20000 random IP inputs
+Multi TCP + routing: 61 assertions OK; 20000 random IP inputs
+Network diagnostics: 48 assertions OK
+TCP bounded pipeline: 28 assertions OK
 
-Python:
 test_alignment (__main__.Checks.test_alignment) ... ok
 test_apk_four_abis (__main__.Checks.test_apk_four_abis) ... ok
 test_apk_missing_abi (__main__.Checks.test_apk_missing_abi) ... ok
@@ -23,8 +24,10 @@ Ran 8 tests in 0.002s
 
 OK
 
-Total Java : 289 assertions (247 + 42), 260000 entrées aléatoires/mutées (240000 + 20000). Tests Java de transport simulé, pas d'exécution JNI 1.3.5.
-Compilation javac --release 17 de NativeSmoke et NativeMultiSmoke avec les classes Java : réussie (sans chargement de la bibliothèque).
-Ancienne CI GitHub b0ed469 : Android 46972609056 et TCP 46972608965 réussis. Ancien APK debug inspecté : 46713 octets, archive SHA256 conforme, aucune bibliothèque native. Cargo.lock des deux runs précédents identique.
-Nouvelle CI Android/Rust/NDK, NativeMultiSmoke, ELF, ZIP alignment et tests physiques : NON EXÉCUTÉS ici. Les outils Rust/Cargo/Gradle/SDK Android/NDK ne sont pas installés. Aucun APK 1.3.5 produit ni publié.
-Parsing YAML et XML, Cargo.lock TOML, syntaxe bash : contrôles réussis. En-têtes JNI produits par javac -h comparés aux symboles déclarés Rust : 21 noms vérifiés (ce n'est pas une validation des signatures/ABI compilées).
+Compilation Java des tests JNI : OK (pas d’exécution native).
+
+Total Java : 384 assertions, dont 95 nouvelles. 260 000 entrées aléatoires/mutées par passage, 40 000 mises à jour concurrentes des compteurs.
+Python : 8 tests.
+Rust, NDK, SDK Android et Gradle : indisponibles ici. CI et Lint 1.3.6 non exécutés. Aucun APK 1.3.6 ni essai sur appareil.
+
+Intégration identité Pépouze V2 : nouveau passage local Java 384/384, Python 8/8. Contrôle statique scripts/check-branding.py réussi (22 XML, 15 en-têtes PNG, 12 contrastes >= 4,5:1). Compilation Android/Rust et rendu appareil non exécutés après changement de marque.

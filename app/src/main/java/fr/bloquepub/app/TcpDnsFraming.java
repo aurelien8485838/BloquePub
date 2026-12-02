@@ -34,6 +34,8 @@ public final class TcpDnsFraming {
             }
         }catch(IOException|RuntimeException e){failed=true;message=null;throw e;}
     }
+    /** Bytes to finish the current prefix or message; caller may retain surplus. */
+    public int bytesNeeded(){if(failed)throw new IllegalStateException("Framing failed");return prefixBytes<2?2-prefixBytes:length-used;}
     public boolean atBoundary(){return !failed&&prefixBytes==0;}
     public void endOfStream()throws IOException{if(!atBoundary()){failed=true;message=null;throw new IOException("Incomplete DNS frame");}}
     public static byte[] encode(byte[] wire){

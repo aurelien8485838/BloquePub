@@ -21,12 +21,14 @@ final class Rules {
         String user=c.getSharedPreferences("bp",0).getString("exceptions","");for(String s:user.split("[\\s,;]+")){String normalized=RuleParser.domain(s);if(normalized!=null)a.add(normalized);}
         snapshot=new Snapshot(d,a);
     }
-    static synchronized void refresh(Context c)throws IOException{
+    private static final Object REFRESH_LOCK=new Object();
+    static void refresh(Context c)throws IOException{ synchronized(REFRESH_LOCK){
         javax.net.ssl.HttpsURLConnection con=Net.get(URL,false);byte[] bytes;try{bytes=Net.read(con.getInputStream(),MAX);}finally{con.disconnect();}
         if(RuleParser.parse(new ByteArrayInputStream(bytes),false).size()<1000)throw new IOException("Liste trop courte");
         RuleParser.parse(new ByteArrayInputStream(bytes),true); // Validate both before replacing the file.
         if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
-        AtomicFile file=new AtomicFile(new File(c.getFilesDir(),"rules.txt"));FileOutputStream o=file.startWrite();try{o.write(bytes);file.finishWrite(o);}catch(IOException e){file.failWrite(o);throw e;}
-        load(c);c.getSharedPreferences("bp",0).edit().putLong("filters",System.currentTimeMillis()).apply();
+        synchronized(Rules.class){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();AtomicFile file=new AtomicFile(new File(c.getFilesDir(),"rules.txt"));FileOutputStream o=file.startWrite();try{o.write(bytes);file.finishWrite(o);}catch(IOException e){file.failWrite(o);throw e;}
+        load(c);c.getSharedPreferences("bp",0).edit().putLong("filters",System.currentTimeMillis()).apply();}
+    }
     }
 }

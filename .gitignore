@@ -11,3 +11,6 @@ experimental/smoltcp/target/
 experimental/smoltcp/classes/
 
 app/src/tcpExperimental/jniLibs/
+
+__pycache__/
+*.pyc

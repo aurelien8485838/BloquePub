@@ -1,0 +1,21 @@
+package fr.bloquepub.app;
+import java.util.concurrent.*;
+public final class DiagnosticsTest {
+ static int checks;
+ static void ok(boolean v){checks++;if(!v)throw new AssertionError("diagnostic check "+checks);}
+ public static void main(String[] args)throws Exception{
+  NetworkDiagnostics d=new NetworkDiagnostics();
+  ok(NetworkDiagnostics.channel(false,4)==0);ok(NetworkDiagnostics.channel(false,6)==1);ok(NetworkDiagnostics.channel(true,4)==2);ok(NetworkDiagnostics.channel(true,6)==3);
+  try{NetworkDiagnostics.channel(true,5);throw new AssertionError();}catch(IllegalArgumentException expected){ok(true);}
+  for(int i=0;i<4;i++){d.complete(i,true,false,10);d.complete(i,false,true,30);d.rejected(i);d.dropped(i);}
+  NetworkDiagnostics.Snapshot s=d.snapshot();ok(s.blocked()==4);
+  for(int i=0;i<4;i++){ok(s.rows[i][0]==2);ok(s.rows[i][1]==1);ok(s.rows[i][2]==1);ok(s.mean(i)==20);ok(s.rows[i][4]==30);ok(s.rows[i][5]==1);ok(s.rows[i][6]==1);}
+  s.rows[0][0]=999;ok(d.snapshot().rows[0][0]==2);
+  d.sessions(4,8);d.sessions(6,-1);ok(d.snapshot().sessions[0]==4);ok(d.snapshot().sessions[1]==0);
+  d.invalidPacket();ok(d.snapshot().invalidPackets==1);
+  NetworkDiagnostics fresh=new NetworkDiagnostics();ok(fresh.snapshot().blocked()==0);ok(fresh.snapshot().mean(0)==0);
+  d.complete(0,false,false,-5);ok(d.snapshot().mean(0)==13);d.complete(0,false,false,Long.MAX_VALUE);ok(d.snapshot().rows[0][4]==300000);
+  ExecutorService pool=Executors.newFixedThreadPool(4);for(int c=0;c<4;c++){final int index=c;pool.execute(()->{for(int j=0;j<10000;j++)fresh.complete(index,true,false,1);});}pool.shutdown();ok(pool.awaitTermination(10,TimeUnit.SECONDS));ok(fresh.snapshot().blocked()==40000);for(int i=0;i<4;i++)ok(fresh.snapshot().rows[i][0]==10000);
+  System.out.println("Network diagnostics: "+checks+" assertions OK");
+ }
+}

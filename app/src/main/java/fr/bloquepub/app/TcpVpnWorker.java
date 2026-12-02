@@ -12,7 +12,7 @@ import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
 /** Experimental TUN-to-TCP worker. No Android classes; one thread per address family.
- * DNS I/O runs on the shared, bounded resolver pool. No user data is logged. */
+ * DNS I/O runs on a bounded resolver pool. No user data is logged. */
 public final class TcpVpnWorker implements AutoCloseable {
     public interface Resolve {byte[] resolve(byte[] query)throws IOException;}
     public interface Send {void packet(byte[] packet)throws IOException;}
@@ -27,8 +27,14 @@ public final class TcpVpnWorker implements AutoCloseable {
     private final ArrayBlockingQueue<byte[]> packets=new ArrayBlockingQueue<>(PACKETS);
     private final ArrayBlockingQueue<Reply> replies=new ArrayBlockingQueue<>(REPLIES);
     private final Thread thread;private volatile boolean closed;
+    private final NetworkDiagnostics stats;private final int channel;
     public TcpVpnWorker(int family,MultiTcpTransport.Engine engine,Executor pool,Resolve resolve,Send send,
                         BooleanSupplier running,Consumer<Throwable> failed,LongSupplier clock){
+        this(family,engine,pool,resolve,send,running,failed,clock,new NetworkDiagnostics());
+    }
+    public TcpVpnWorker(int family,MultiTcpTransport.Engine engine,Executor pool,Resolve resolve,Send send,
+                        BooleanSupplier running,Consumer<Throwable> failed,LongSupplier clock,NetworkDiagnostics stats){
+        this.stats=java.util.Objects.requireNonNull(stats);this.channel=NetworkDiagnostics.channel(true,family);
         if(family!=4&&family!=6)throw new IllegalArgumentException("Family");
         this.family=family;this.engine=engine;this.resolverPool=pool;this.resolve=resolve;this.send=send;
         this.running=running;this.failed=failed;this.clock=clock;
@@ -36,31 +42,32 @@ public final class TcpVpnWorker implements AutoCloseable {
     }
     private boolean alive(){return !closed&&running.getAsBoolean();}
     /** Queue full means packet loss; smoltcp/client retransmission handles it. */
-    public boolean offer(byte[] packet,int len){if(!alive()||TcpIpPacket.family(packet,len)!=family)return false;return packets.offer(Arrays.copyOf(packet,len));}
+    public boolean offer(byte[] packet,int len){if(!alive()||TcpIpPacket.family(packet,len)!=family)return false;boolean ok=packets.offer(Arrays.copyOf(packet,len));if(!ok)stats.dropped(channel);return ok;}
     private void submit(long c,long r,byte[] query){
+        long queued=clock.getAsLong();
         Runnable task=()->{
             if(!alive())return;byte[] response;
-            try{response=resolve.resolve(query);if(response==null||response.length>65535||!Dns.validResponse(query,response))throw new IOException("Invalid response");}
+            try{if(clock.getAsLong()-queued>2000){stats.rejected(channel);throw new IOException("Expired queue");}response=resolve.resolve(query);if(response==null||response.length>65535||!Dns.validResponse(query,response))throw new IOException("Invalid response");}
             catch(IOException|RuntimeException e){response=Dns.error(query,Dns.question(query),2);}
-            if(alive())replies.offer(new Reply(c,r,response)); // bounded; a lost reply expires safely
+            if(alive()&&!replies.offer(new Reply(c,r,response)))stats.dropped(channel); // bounded; a lost reply expires safely
         };
-        try{resolverPool.execute(task);}catch(RejectedExecutionException e){if(alive())replies.offer(new Reply(c,r,Dns.error(query,Dns.question(query),2)));}
+        try{resolverPool.execute(task);}catch(RejectedExecutionException e){stats.rejected(channel);if(alive()&&!replies.offer(new Reply(c,r,Dns.error(query,Dns.question(query),2))))stats.dropped(channel);}
     }
     private void run(){
         try(MultiTcpTransport tcp=new MultiTcpTransport(engine,family,new SecureRandom().nextLong(),this::submit,clock)){
             long origin=clock.getAsLong();boolean busy=false;
             while(alive()&&!Thread.currentThread().isInterrupted()){
                 byte[] p=packets.poll(busy?20:250,TimeUnit.MILLISECONDS);
-                if(p!=null){tcp.offer(p);for(int i=1;i<PACKETS;i++){p=packets.poll();if(p==null)break;tcp.offer(p);}}
-                for(int i=0;i<REPLIES;i++){Reply r=replies.poll();if(r==null)break;tcp.reply(r.connection,r.request,r.data);}
+                if(p!=null){if(!tcp.offer(p))stats.dropped(channel);for(int i=1;i<PACKETS;i++){p=packets.poll();if(p==null)break;if(!tcp.offer(p))stats.dropped(channel);}}
+                for(int i=0;i<REPLIES;i++){Reply r=replies.poll();if(r==null)break;if(!tcp.reply(r.connection,r.request,r.data))stats.dropped(channel);}
                 if(!alive())break;
-                busy=tcp.poll(Math.max(0,clock.getAsLong()-origin));
+                busy=tcp.poll(Math.max(0,clock.getAsLong()-origin));stats.sessions(family,tcp.activeSessions());
                 // Bound the drain as well, even if a native defect reports infinite data.
                 for(int i=0;i<PACKETS&&alive();i++){byte[] b=tcp.take();if(b.length==0)break;send.packet(b);}
             }
         }catch(InterruptedException e){Thread.currentThread().interrupt();if(alive())failed.accept(e);}
         catch(IOException|RuntimeException|LinkageError e){if(alive())failed.accept(e);}
-        finally{closed=true;packets.clear();replies.clear();}
+        finally{closed=true;stats.sessions(family,0);packets.clear();replies.clear();}
     }
     public void close(){closed=true;thread.interrupt();packets.clear();replies.clear();}
     /** Test/diagnostic only: never join a worker on the Android main looper. */

@@ -37,6 +37,26 @@ public final class MultiTcpTest {
     TcpVpnWorker w=new TcpVpnWorker(4,workerEngine,Runnable::run,q->q,b->{},()->true,error::set,()->System.nanoTime()/1000000);
     try{ok(!w.offer(packet(6),60));ok(w.offer(packet(4),40));ok(offered.await(3,TimeUnit.SECONDS));}finally{w.close();}
     ok(w.awaitStop(3000));ok(workerEngine.stopped);ok(error.get()==null);ok(!w.offer(packet(4),40));
+    // Resolver rejection and queue expiration must emit SERVFAIL, never call the upstream,
+    // and be visible on the correct diagnostic channel.
+    for(boolean expire:new boolean[]{false,true}){
+        int family=expire?6:4,channel=NetworkDiagnostics.channel(true,family);
+        NetworkDiagnostics stats=new NetworkDiagnostics();AtomicLong now=new AtomicLong();
+        AtomicInteger calls=new AtomicInteger();AtomicReference<Runnable> deferred=new AtomicReference<>();
+        AtomicReference<Throwable> failure=new AtomicReference<>();CountDownLatch queued=new CountDownLatch(1),written=new CountDownLatch(1);
+        byte[] q=query(19),expected=TcpDnsFraming.encode(Dns.error(q,Dns.question(q),2));
+        Fake engine=new Fake(){@Override public int write(int slot,byte[] b){int n=super.write(slot,b);if(outputs.get(slot).size()>=expected.length)written.countDown();return n;}};
+        engine.state[0]=1;engine.inputs.put(0,TcpDnsFraming.encode(q));
+        Executor executor=task->{if(!expire)throw new RejectedExecutionException("test");deferred.set(task);queued.countDown();};
+        TcpVpnWorker worker=new TcpVpnWorker(family,engine,executor,query->{calls.incrementAndGet();return query;},b->{},()->true,failure::set,now::get,stats);
+        try{
+            if(expire){ok(queued.await(3,TimeUnit.SECONDS));now.set(2001);deferred.get().run();}
+            ok(written.await(5,TimeUnit.SECONDS));ok(calls.get()==0);
+            ok(Arrays.equals(engine.outputs.get(0).toByteArray(),expected));
+            NetworkDiagnostics.Snapshot snap=stats.snapshot();ok(snap.rows[channel][5]==1);ok(snap.rows[channel][6]==0);ok(snap.sessions[family==4?0:1]==1);
+        }finally{worker.close();}
+        ok(worker.awaitStop(3000));ok(failure.get()==null);ok(stats.snapshot().sessions[family==4?0:1]==0);
+    }
     System.out.println("Multi TCP + routing: "+checks+" assertions OK; 20000 random IP inputs");
  }
 }

@@ -47,6 +47,7 @@ public final class MultiTcpTransport implements TcpTransportAdapter.Transport,Au
         }
         return busy;
     }
+    public int activeSessions(){check();int n=0;for(long id:ids)if(id!=0)n++;return n;}
     public boolean reply(long c,long r,byte[] b){check();return adapter.reply(c,r,b);}
     public byte[] read(long c)throws IOException{return engine.read(slot(c));}
     public int write(long c,byte[] b)throws IOException{return engine.write(slot(c),b);}

@@ -8,7 +8,7 @@ import java.util.function.LongSupplier;
 
 /** Experimental stream adapter. Owned by one event-loop thread; no I/O or native pointers.
  * IDs are never reused during the lifetime of this instance. One pending request per session.
- * Transport must stop reading while a reply is pending (or close on pipelining).
+ * Transport must stop feeding while a reply is pending; surplus bytes are held by the adapter.
  */
 public final class TcpSessions {
     public static final int MAX_SESSIONS=8, MAX_MESSAGE=65535;
@@ -52,6 +52,7 @@ public final class TcpSessions {
         if(s.pending==null||response==null||response.length>MAX_MESSAGE||!Dns.validResponse(s.pending,response)){close(id);throw new IOException("Invalid response");}
         byte[] frame=TcpDnsFraming.encode(response);s.pending=null;s.touched=clock.getAsLong();return frame;
     }
+    public int bytesNeeded(long id)throws IOException{check();return get(id).framing.bytesNeeded();}
     public boolean atBoundary(long id){check();Session s=sessions.get(id);return s!=null&&s.pending==null&&s.framing.atBoundary();}
     public void eof(long id)throws IOException{check();Session s=get(id);try{s.framing.endOfStream();if(s.pending!=null)throw new IOException("Request pending at EOF");}finally{close(id);}}
 }

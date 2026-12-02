@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
 src=app/src/main/java/fr/bloquepub/app
-javac --release 17 -encoding UTF-8 -d "$out" "$src/Dns.java" "$src/Packet.java" "$src/RuleParser.java" "$src/Net.java" "$src/DnsCache.java" "$src/Resolver.java" tests/CoreTest.java tests/NetworkTest.java tests/RecoveryTest.java "$src/TcpDnsFraming.java" tests/TcpFramingTest.java "$src/TcpSessions.java" tests/TcpSessionsTest.java "$src/TcpTransportAdapter.java" tests/TcpTransportTest.java "$src/MultiTcp.java" "$src/MultiTcpTransport.java" "$src/TcpIpPacket.java" "$src/TcpVpnWorker.java" tests/MultiTcpTest.java
+javac --release 17 -encoding UTF-8 -d "$out" "$src/Dns.java" "$src/Packet.java" "$src/RuleParser.java" "$src/Net.java" "$src/DnsCache.java" "$src/Resolver.java" tests/CoreTest.java tests/NetworkTest.java tests/RecoveryTest.java "$src/TcpDnsFraming.java" tests/TcpFramingTest.java "$src/TcpSessions.java" tests/TcpSessionsTest.java "$src/TcpTransportAdapter.java" tests/TcpTransportTest.java "$src/MultiTcp.java" "$src/MultiTcpTransport.java" "$src/TcpIpPacket.java" "$src/TcpVpnWorker.java" tests/MultiTcpTest.java "$src/NetworkDiagnostics.java" tests/DiagnosticsTest.java tests/PipelineTest.java
 java -cp "$out" CoreTest
 
 java -cp "$out" fr.bloquepub.app.NetworkTest
@@ -17,3 +17,7 @@ java -cp "$out" fr.bloquepub.app.TcpSessionsTest
 java -cp "$out" fr.bloquepub.app.TcpTransportTest
 
 java -cp "$out" fr.bloquepub.app.MultiTcpTest
+
+java -cp "$out" fr.bloquepub.app.DiagnosticsTest
+
+java -cp "$out" fr.bloquepub.app.PipelineTest
