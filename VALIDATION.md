@@ -1,22 +1,18 @@
-# Critères de validation — 1.3.6 (pas une autorisation de diffusion)
+# Critères de validation — Pépouze 1.4.0 (non diffusable)
 
 | Contrôle | Critère | État |
 |---|---|---|
-| Base 1.3.5 GitHub d946684 | Android CI 46975376606 et TCP experimental 46975376543 | Réussis, résultats antérieurs |
-| Base 1.3.5 sur Redmi | Installation, activation, compteurs, connexion Internet | Confirmés par captures et retour utilisateur; transport TCP et pubs non vérifiés |
-| Java 1.3.6 | Suite complète | 384 assertions, 260 000 entrées aléatoires/mutées, 40 000 mises à jour concurrentes des compteurs; exécutés localement |
-| Python 1.3.6 | Contrôles APK/ELF | 8 tests locaux réussis |
-| JNI 1.3.6 | Déclarations Java et test natif | Java compilé; exécution Rust/JNI à faire en CI |
-| CI Android 1.3.6 | lintDebug, assembleDebug, assembleRelease, APK normal sans .so | À exécuter |
-| CI TCP 1.3.6 | Rust 7 tests existants, 16 échanges simples + 32 pipelinés attendus, 4 ABI, ELF/ZIP 16 Kio | À exécuter |
-| Packaging expérimental | APK distinct, quatre .so, signature, empreinte et ZIP aligné | À exécuter |
-| Diagnostic | Compteurs corrects par transport, copie locale, PSS, pas de régression | Tests Java de logique réussis; Android à tester |
-| Android TCP | Test contrôlé Termux, pipeline, saturation, réseau et veille | À tester |
-| Appareils | Android 8 à versions récentes, HyperOS, autres marques, pages mémoire 16 Kio | À tester |
-| Ressources | APK < 5 Mio visé, mémoire, batterie, latence, endurance 7 jours | À mesurer |
-| Efficacité | Blocage contrôlé, faux positifs, applications légitimes, exceptions | À tester |
-| Sécurité | Audit source/dépendances/licences, permissions, mise à jour invalide | À poursuivre |
-| Signature officielle | Clé privée hors dépôt, contrôles apksigner, mises à jour réelles | À faire |
-| Publication | Aucun P0/P1 connu, aucun risque élevé non traité, tests verts | INTERDITE |
+| Base 1.3.6 corrigée | Commit 599560e; 2 workflows verts, 2 APK | Confirmé sur GitHub |
+| 1.3.6 Lint | Zéro erreur | Confirmé, 4 avertissements graphiques par variante |
+| Java 1.4.0 | Suites historiques + filtrage | 20 412 assertions locales réussies |
+| Python 1.4.0 | Contrôles APK/ELF | 8 tests locaux réussis |
+| Branding | 24 XML, 15 PNG, contrastes | Contrôle statique local réussi |
+| CI Android 1.4.0 | Lint, Debug, Release, APK normal sans .so | À exécuter |
+| CI TCP 1.4.0 | Rust/JNI, 4 ABI, alignements et APK | À exécuter |
+| Filtrage | Corpus réel, faux positifs, exceptions, actualisation | À tester; corpus synthétique validé |
+| Appareils | Android 8+, Redmi, DNS UDP/TCP, IPv4/IPv6, 16 Kio | À tester |
+| Ressources | APK < 5 Mio; PSS, batterie, latence, endurance | À mesurer |
+| Sécurité | Audit et traitement des risques, mise à jour invalidée | À poursuivre |
+| Publication | Signature officielle et validation complète | INTERDITE |
 
-Le job release ne peut pas se déclencher (`if: ${{ false }}`). Les résultats 1.3.5 ne valident pas 1.3.6. Voir docs/DIAGNOSTICS-1.3.6.md.
+Le job release reste désactivé (`if: ${{ false }}`). La 1.3.6 corrigée ne valide pas la 1.4.0. Voir AUDIT-1.4.0.md et docs/TEST-FILTRES-1.4.0.md.
