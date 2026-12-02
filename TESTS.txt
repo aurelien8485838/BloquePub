@@ -1,4 +1,4 @@
-Pépouze 1.4.2 — exécution locale
+Pépouze 1.4.3 — tests locaux
 45 assertions OK; 100000 entr?es al?atoires sans exception
 32 assertions r?seau OK; 100000 r?ponses mut?es sans exception
 53 assertions de reprise OK
@@ -12,6 +12,7 @@ Synthetic deny set: 600 before, 300 after compaction
 Filter parser/index: 20028 assertions OK; 20000 differential queries
 TCP health: 128 assertions OK
 Shared DNS policy: 1329 assertions OK; 22 bundled domains; 10 offline controls; four channels
+Self-test runner OK: offline suite, consent gate, simulated network pass/fail
 test_alignment (__main__.Checks.test_alignment) ... ok
 test_apk_four_abis (__main__.Checks.test_apk_four_abis) ... ok
 test_apk_missing_abi (__main__.Checks.test_apk_missing_abi) ... ok
@@ -22,7 +23,7 @@ test_no_load (__main__.Checks.test_no_load) ... ok
 test_small_alignment (__main__.Checks.test_small_alignment) ... ok
 
 ----------------------------------------------------------------------
-Ran 8 tests in 0.002s
+Ran 8 tests in 0.003s
 
 OK
 values: onprimary/primary 9.75:1
@@ -38,4 +39,4 @@ values-night: onsurfacevariant/surface 8.91:1
 values-night: onsurface/background 15.08:1
 values-night: onsurfacevariant/background 10.24:1
 Branding static check OK: 24 XML files; 15 PNG headers; names, resources, icons, contrast.
-Total Java : 21869 assertions. Rust/JNI/Android/Lint non exécutés localement.
+Android SDK/Gradle/Rust absents : Android, Lint, exécution JNI non testés localement.

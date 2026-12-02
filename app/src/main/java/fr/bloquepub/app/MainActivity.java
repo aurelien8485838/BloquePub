@@ -61,6 +61,7 @@ public final class MainActivity extends Activity {
         button(l,"Applications à exclure",this::appExceptions,R.drawable.ic_pepouze_apps,false);
         button(l,"Paramètres VPN Android",()->startActivity(new Intent(Settings.ACTION_VPN_SETTINGS)),R.drawable.ic_pepouze_settings,false);
         diagnosticButton=button(l,"Diagnostic réseau (local)",this::diagnostic,R.drawable.ic_pepouze_activity,false);
+        button(l,"Centre de tests complet",()->startActivity(new Intent(this,TestCenterActivity.class)),R.drawable.ic_pepouze_activity,false);
         TextView limits=text(getString(R.string.brand_limits),14);limits.setTextColor(getColor(R.color.pepouze_onsurfacevariant));l.addView(limits);
         l.addView(text(getString(R.string.brand_version,BuildConfig.VERSION_NAME),12));
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},11);

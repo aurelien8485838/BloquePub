@@ -24,7 +24,7 @@ jobs:
           cargo +1.85.1 test --locked
           cargo +1.85.1 build --locked
           mkdir -p classes
-          javac --release 17 -encoding UTF-8 -d classes java/fr/bloquepub/experimental/*.java ../../app/src/main/java/fr/bloquepub/app/{Dns,Packet,TcpIpPacket,TcpDnsFraming,TcpSessions,TcpTransportAdapter,MultiTcp,MultiTcpTransport}.java
+          javac --release 17 -encoding UTF-8 -d classes java/fr/bloquepub/experimental/*.java ../../app/src/main/java/fr/bloquepub/app/{Dns,Packet,TcpIpPacket,TcpDnsFraming,TcpSessions,TcpTransportAdapter,MultiTcp,MultiTcpTransport,NativeSelfTest}.java
           java -Xcheck:jni -Djava.library.path=target/debug -cp classes fr.bloquepub.experimental.NativeSmoke
           java -Xcheck:jni -Djava.library.path=target/debug -cp classes fr.bloquepub.experimental.NativeMultiSmoke
       - uses: actions/upload-artifact@v4
