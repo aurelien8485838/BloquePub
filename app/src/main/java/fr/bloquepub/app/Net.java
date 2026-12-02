@@ -1,0 +1,37 @@
+package fr.bloquepub.app;
+import java.io.*;
+import java.net.*;
+import javax.net.ssl.HttpsURLConnection;
+
+final class Net {
+    static HttpsURLConnection open(String url) throws IOException {
+        URL endpoint=new URL(url);
+        if(!"https".equals(endpoint.getProtocol()))throw new IOException("HTTPS obligatoire");
+        HttpsURLConnection c=(HttpsURLConnection)endpoint.openConnection();
+        c.setConnectTimeout(5000);c.setReadTimeout(7000);c.setInstanceFollowRedirects(false);c.setRequestProperty("User-Agent","BloquePub/1.3.3");return c;
+    }
+    static byte[] read(InputStream in,int max)throws IOException{
+        try(InputStream s=in;ByteArrayOutputStream out=new ByteArrayOutputStream()){copy(s,out,max);return out.toByteArray();}
+    }
+    static void copy(InputStream in,OutputStream out,int max)throws IOException{
+        byte[] b=new byte[8192];int n,total=0;while((n=in.read(b))!=-1){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();if(n>max-total)throw new IOException("Limite de taille");total+=n;out.write(b,0,n);}
+    }
+    static byte[] resolve(byte[] q)throws IOException{
+        IOException last=null;byte[] dnsFailure=null;
+        for(String url:new String[]{"https://cloudflare-dns.com/dns-query","https://dns.google/dns-query"}){
+            if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+            HttpsURLConnection c=null;try{c=open(url);c.setConnectTimeout(3000);c.setReadTimeout(4000);c.setUseCaches(false);c.setRequestProperty("Cache-Control","no-cache, no-store");c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Content-Type","application/dns-message");c.setRequestProperty("Accept","application/dns-message");c.setFixedLengthStreamingMode(q.length);
+                try(OutputStream o=c.getOutputStream()){o.write(q);}
+                if(c.getResponseCode()!=200)throw new IOException("DNS HTTPS");
+                String mime=c.getContentType();if(mime==null||!mime.split(";",2)[0].trim().equalsIgnoreCase("application/dns-message"))throw new IOException("Type DNS invalide");
+                byte[] r=read(c.getInputStream(),65535);if(!Dns.validResponse(q,r))throw new IOException("Réponse DNS invalide");long age=c.getHeaderFieldLong("Age",0);if(age<0||age>0)throw new IOException("Réponse HTTP vieillie non acceptée");if((r[3]&15)==2||(r[3]&15)==5){dnsFailure=r;continue;}return r;
+            }catch(IOException e){last=e;}finally{if(c!=null)c.disconnect();}
+        }if(dnsFailure!=null)return dnsFailure;throw last==null?new IOException():last;
+    }
+    static HttpsURLConnection get(String url,boolean redirect)throws IOException{
+        for(int i=0;i<5;i++){HttpsURLConnection c=open(url);int code;String next;try{code=c.getResponseCode();if(code==200)return c;next=c.getHeaderField("Location");}catch(IOException|RuntimeException e){c.disconnect();throw e;}c.disconnect();
+            if(!redirect||code<300||code>=400||next==null)throw new IOException("HTTP "+code);
+            URL u=new URL(next);String h=u.getHost();if(!u.getProtocol().equals("https")||!(h.equals("github.com")||h.equals("release-assets.githubusercontent.com")||h.equals("objects.githubusercontent.com")))throw new IOException("Redirection refusée");url=next;
+        }throw new IOException("Redirections excessives");
+    }
+}

@@ -1,0 +1,69 @@
+name: TCP experimental
+on:
+  workflow_dispatch:
+  push:
+    paths: ['experimental/smoltcp/**', '.github/workflows/tcp-experimental.yml']
+  pull_request:
+    paths: ['experimental/smoltcp/**', '.github/workflows/tcp-experimental.yml']
+permissions:
+  contents: read
+jobs:
+  host-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: rustup toolchain install 1.85.1 --profile minimal
+      - name: Resolve dependencies and test host
+        working-directory: experimental/smoltcp
+        run: |
+          cargo +1.85.1 generate-lockfile
+          cargo +1.85.1 test --locked
+          cargo +1.85.1 build --locked
+          mkdir -p classes
+          javac --release 17 -d classes java/fr/bloquepub/experimental/*.java ../../app/src/main/java/fr/bloquepub/app/{Dns,TcpDnsFraming,TcpSessions,TcpTransportAdapter}.java
+          java -Xcheck:jni -Djava.library.path=target/debug -cp classes fr.bloquepub.experimental.NativeSmoke
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experimental-cargo-lock
+          path: experimental/smoltcp/Cargo.lock
+  android-native:
+    needs: host-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {target: aarch64-linux-android, compiler: aarch64-linux-android26-clang}
+          - {target: armv7-linux-androideabi, compiler: armv7a-linux-androideabi26-clang}
+          - {target: i686-linux-android, compiler: i686-linux-android26-clang}
+          - {target: x86_64-linux-android, compiler: x86_64-linux-android26-clang}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: experimental-cargo-lock
+          path: experimental/smoltcp
+      - run: rustup toolchain install 1.85.1 --profile minimal --target '${{ matrix.target }}'
+      - run: sdkmanager 'ndk;27.2.12479018'
+      - name: Cross compile isolated library
+        working-directory: experimental/smoltcp
+        env:
+          RUST_TARGET: ${{ matrix.target }}
+          CLANG: ${{ matrix.compiler }}
+        run: |
+          set -euo pipefail
+          linker="${ANDROID_HOME}/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/$CLANG"
+          var="CARGO_TARGET_$(echo "$RUST_TARGET" | tr '[:lower:]-' '[:upper:]_')_LINKER"
+          export "$var=$linker"
+          cargo +1.85.1 build --locked --release --target "$RUST_TARGET"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experimental-native-${{ matrix.target }}
+          path: experimental/smoltcp/target/${{ matrix.target }}/release/libbloquepub_tcp_spike.so
+          if-no-files-found: error

@@ -1,0 +1,10 @@
+45 assertions OK; 100000 entr?es al?atoires sans exception
+32 assertions r?seau OK; 100000 r?ponses mut?es sans exception
+53 assertions de reprise OK
+48 assertions TCP framing/IPv6 OK; 20000 flux et 20000 paquets IPv6 mut?s
+TCP sessions: 32 assertions OK
+TCP transport adapter: 37 assertions OK
+
+Compilation Java du pont JNI : réussie (sans exécution native).
+Rust, NDK, Gradle et SDK Android : non disponibles localement.
+Téléchargement Rust : échec DNS static.rust-lang.org.

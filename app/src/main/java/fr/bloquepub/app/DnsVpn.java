@@ -1,0 +1,106 @@
+package fr.bloquepub.app;
+import android.app.*;
+import android.content.*;
+import android.net.VpnService;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.os.*;
+import java.io.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicLong;
+
+public final class DnsVpn extends VpnService {
+    static volatile boolean active=false;
+    static volatile boolean recovering=false;
+    static final AtomicLong blocked=new AtomicLong();
+    private ParcelFileDescriptor tun; private Thread reader; private ThreadPoolExecutor workers;
+    private volatile long generation;
+    private ConnectivityManager connectivity; private ConnectivityManager.NetworkCallback callback;
+    private volatile Resolver resolver;
+    private int recoveryAttempts;
+    private long healthySince;
+    private final Runnable watchdog=new Runnable(){public void run(){
+        if(stopping||tun==null)return;
+        Resolver r=resolver;
+        if(r!=null&&r.prolongedOutage()){
+            tunnelFailed(generation,"Résolveurs DNS indisponibles");return;
+        }
+        if(r!=null&&!r.isHealthy())healthySince=SystemClock.elapsedRealtime();
+        if(r!=null&&r.isHealthy()&&SystemClock.elapsedRealtime()-healthySince>=60000)recoveryAttempts=0;
+        MAIN.postDelayed(this,5000);
+    }};
+    // All tunnel transitions are serialized on the main looper.
+    private void tunnelFailed(long token,String reason){
+        if(generation!=token||stopping)return;
+        if(VpnService.prepare(this)!=null){stopping=true;recovering=false;closeTunnel();stopSelf();return;}
+        closeTunnel();getSharedPreferences("bp",0).edit().putString("vpn_error",reason).apply();
+        if(recoveryAttempts++<2){recovering=true;MAIN.postDelayed(recover,1000L*recoveryAttempts);}
+        else{stopping=true;recovering=false;stopSelf();}
+    }
+    private volatile boolean stopping;
+    private final Runnable recover=()->{if(!stopping&&tun==null)startTunnel();};
+    private void watchNetwork(){
+        if(callback!=null)return;
+        connectivity=getSystemService(ConnectivityManager.class);
+        if(connectivity==null)return;
+        callback=new ConnectivityManager.NetworkCallback(){
+            private Network current; private int state=-1;
+            @Override public void onAvailable(Network n){if(!n.equals(current)){current=n;state=-1;changed();}}
+            @Override public void onLost(Network n){if(n.equals(current)){current=null;state=-1;changed();}}
+            @Override public void onCapabilitiesChanged(Network n,NetworkCapabilities caps){if(n.equals(current)){int next=(caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)?1:0)|(caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)?2:0);if(state!=next){state=next;changed();}}}
+            private void changed(){Resolver r=resolver;if(r!=null)r.networkChanged();}
+        };
+        try{connectivity.registerDefaultNetworkCallback(callback,MAIN);}catch(RuntimeException e){callback=null;}
+    }
+    private void unwatchNetwork(){if(callback!=null){try{connectivity.unregisterNetworkCallback(callback);}catch(RuntimeException ignored){}callback=null;}}
+
+    private static final Handler MAIN=new Handler(Looper.getMainLooper());
+    static final String RELOAD="fr.bloquepub.RELOAD";
+    static final String STOP="fr.bloquepub.STOP";
+    @Override public int onStartCommand(Intent intent,int flags,int id){
+        if(intent!=null&&STOP.equals(intent.getAction())){stopping=true;MAIN.removeCallbacks(recover);closeTunnel();stopSelf();return START_NOT_STICKY;}
+        if(intent!=null){recovering=false;stopping=false;recoveryAttempts=0;MAIN.removeCallbacks(recover);}
+        if(tun!=null&&intent!=null&&RELOAD.equals(intent.getAction()))closeTunnel();
+        if(tun!=null)return START_STICKY;
+        return startTunnel();
+    }
+    private int startTunnel(){
+        Notifications.channels(this);
+        startForeground(1,new Notification.Builder(this,"vpn").setSmallIcon(android.R.drawable.ic_lock_lock).setContentTitle("BloquePub").setContentText("Filtrage DNS actif").setOngoing(true).setContentIntent(Notifications.main(this)).addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel,"Arrêter",PendingIntent.getService(this,1,new Intent(this,DnsVpn.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT)).build()).build());
+        try{
+            if(VpnService.prepare(this)!=null)throw new IOException("Autorisation VPN nécessaire");
+            Builder b=new Builder().setSession("BloquePub").setMtu(1500).setBlocking(true).addAddress("10.231.0.1",32).addDnsServer("10.231.0.2").addRoute("10.231.0.2",32).addAddress("fd42:4250::1",128).addDnsServer("fd42:4250::2").addRoute("fd42:4250::2",128);
+            // Own HTTPS requests use the physical network and its DNS, not the tunnel.
+            b.addDisallowedApplication(getPackageName());
+            for(String pkg:getSharedPreferences("bp",0).getStringSet("excluded_apps",java.util.Collections.emptySet())) {
+                if(!pkg.equals(getPackageName()))try{b.addDisallowedApplication(pkg);}catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
+            }
+            tun=b.establish();if(tun==null)throw new IOException("VPN indisponible");
+            final long token=++generation;final ParcelFileDescriptor fd=tun;
+            final Resolver localResolver=new Resolver(Net::resolve, SystemClock::elapsedRealtime);resolver=localResolver;watchNetwork();
+            workers=new ThreadPoolExecutor(4,4,30,TimeUnit.SECONDS,new ArrayBlockingQueue<>(32));workers.allowCoreThreadTimeOut(true);
+            ThreadPoolExecutor pool=workers;recovering=false;active=true;getSharedPreferences("bp",0).edit().remove("vpn_error").apply();
+            reader=new Thread(()->loop(fd,pool,token,localResolver),"bp-tun");reader.start();healthySince=SystemClock.elapsedRealtime();MAIN.removeCallbacks(watchdog);MAIN.postDelayed(watchdog,5000);return START_STICKY;
+        }catch(Exception e){closeTunnel();recovering=false;getSharedPreferences("bp",0).edit().putString("vpn_error",e.getClass().getSimpleName()).apply();stopSelf();return START_NOT_STICKY;}
+    }
+    private void loop(ParcelFileDescriptor fd,ThreadPoolExecutor pool,long token,Resolver localResolver){
+        try{
+            Rules.load(this);if(generation!=token)return;FileInputStream in=new FileInputStream(fd.getFileDescriptor());FileOutputStream out=new FileOutputStream(fd.getFileDescriptor());byte[] buf=new byte[1501];
+            while(generation==token&&!Thread.currentThread().isInterrupted()){
+                int n=in.read(buf);if(n<0)break;if(n>1500)continue;Packet p=Packet.parse(buf,n);if(p==null)continue;Dns.Question q=Dns.question(p.query);if(q==null)continue;
+                long queued=SystemClock.elapsedRealtime();
+                Runnable task=()->{if(generation!=token||Thread.currentThread().isInterrupted())return;byte[] r;try{if(SystemClock.elapsedRealtime()-queued>2000)throw new IOException("Requête expirée");if(Rules.snapshot.blocked(q.name)){blocked.incrementAndGet();r=Dns.error(p.query,q,3);}else r=localResolver.resolve(p.query);}catch(Exception e){r=Dns.error(p.query,q,2);}send(out,p,r,q,token);};
+                try{pool.execute(task);}catch(RejectedExecutionException e){send(out,p,Dns.error(p.query,q,2),q,token);}
+            }
+        }catch(Exception e){if(generation==token)getSharedPreferences("bp",0).edit().putString("vpn_error","Tunnel interrompu").apply();}finally{MAIN.post(()->tunnelFailed(token,"Tunnel interrompu"));}
+    }
+    private void send(FileOutputStream out,Packet p,byte[] r,Dns.Question q,long token){
+        // Respect the client UDP limit as well as the tunnel MTU. TCP fallback remains pending.
+        r=Dns.fitUdp(p.query,q,r,p.maxDnsSize());
+        synchronized(out){if(generation!=token)return;try{out.write(p.response(r));}catch(IOException e){MAIN.post(()->tunnelFailed(token,"Écriture du tunnel interrompue"));}}
+    }
+    @Override public void onRevoke(){stopping=true;MAIN.post(()->{MAIN.removeCallbacks(recover);closeTunnel();stopSelf();});super.onRevoke();}
+    private void closeTunnel(){MAIN.removeCallbacks(watchdog);generation++;active=false;resolver=null;if(workers!=null)workers.shutdownNow();if(reader!=null)reader.interrupt();if(tun!=null)try{tun.close();}catch(IOException ignored){}tun=null;workers=null;reader=null;}
+    @Override public void onDestroy(){recovering=false;stopping=true;MAIN.removeCallbacks(recover);unwatchNetwork();closeTunnel();stopForeground(true);super.onDestroy();}
+}
