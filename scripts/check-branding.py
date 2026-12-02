@@ -33,7 +33,7 @@ strings = {x.get('name'): x.text for x in ET.parse(res/'values/strings.xml').get
 assert strings['app_name'] == 'Pépouze' and strings['app_name_tcp'] == 'Pépouze TCP (test)'
 assert strings['brand_slogan'] == 'Naviguez pépouze.'
 for name in ['ic_launcher','ic_launcher_round']:
-    for folder in ['mipmap-anydpi-v26','mipmap-anydpi-v33']:
+    for folder in ['mipmap-anydpi','mipmap-anydpi-v33']:
         node=ET.parse(res/folder/(name+'.xml')).getroot()
         assert node.tag == 'adaptive-icon'
         assert node.find('background') is not None and node.find('foreground') is not None
@@ -45,6 +45,16 @@ for p in [manifest,*xmls,root/'app/build.gradle',*root.glob('app/src/main/java/*
         assert (kind,name) in resources, (p,kind,name)
     for kind,name in re.findall(r'(?<!android\.)\bR\.(drawable|mipmap|color|string|style|xml)\.([\w]+)',p.read_text()):
         assert (kind,name) in resources, (p,kind,name)
+
+# API 26 cannot request dark navigation icons; API 27+ themes can.
+for folder in ['values','values-night']:
+    old=ET.parse(res/folder/'styles.xml').getroot()
+    new=ET.parse(res/(folder+'-v27')/'styles.xml').getroot()
+    def nav(tree):
+        return tree.find(".//item[@name='android:windowLightNavigationBar']")
+    assert nav(old) is None
+    assert nav(new).text == ('true' if folder=='values' else 'false')
+    assert old.find(".//item[@name='android:navigationBarColor']").text == ('@color/pepouze_primary' if folder=='values' else '@color/pepouze_background')
 
 def lum(color):
     rgb=[int(color[i:i+2],16)/255 for i in (1,3,5)]

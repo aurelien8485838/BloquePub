@@ -4,9 +4,8 @@
         <item name="android:colorAccent">@color/pepouze_primary</item>
         <item name="android:windowBackground">@color/pepouze_background</item>
         <item name="android:statusBarColor">@color/pepouze_background</item>
-        <item name="android:navigationBarColor">@color/pepouze_background</item>
+        <item name="android:navigationBarColor">@color/pepouze_primary</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
         <item name="android:textColorPrimary">@color/pepouze_onsurface</item>
         <item name="android:textColorSecondary">@color/pepouze_onsurfacevariant</item>
     </style>
