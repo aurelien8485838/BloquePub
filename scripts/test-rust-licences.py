@@ -7,6 +7,7 @@ from pathlib import Path
 import tarfile
 import tempfile
 import unittest
+import subprocess
 
 spec = importlib.util.spec_from_file_location('collector', Path(__file__).with_name('collect-rust-licences.py'))
 m = importlib.util.module_from_spec(spec)
@@ -162,6 +163,72 @@ class Evidence(unittest.TestCase):
         (self.meta_dir / (m.TARGETS[0] + '.json')).write_text(json.dumps(meta))
         self.assertTrue(self.collect())
         self.assertEqual(self.report()['packages'][0]['resolved_targets'], [m.TARGETS[0]])
+
+    def test_source_revision_and_readme_are_not_licence_text(self):
+        raw = json.dumps({'git': {'sha1': 'a' * 40}, 'path_in_vcs': 'macros'}).encode()
+        self.archive('jni', declaration='license = "MIT"\nreadme = "README.md"',
+                     files=[('.cargo_vcs_info.json', raw), ('README.md', b'Example')])
+        self.write_inputs()
+        self.assertFalse(self.collect())
+        rec = self.report()['packages'][1]
+        self.assertEqual(rec['source_revision']['commit'], 'a' * 40)
+        self.assertEqual(rec['source_metadata_sha256'], m.digest(raw))
+        self.assertEqual(rec['readme_evidence']['sha256'], m.digest(b'Example'))
+        self.assertEqual(rec['files'], [])
+
+    def test_invalid_source_provenance(self):
+        for git, path in [({'sha1': 'main'}, ''), ({'sha1': 'a'*40, 'dirty': True}, ''),
+                          ({'sha1': 'a'*40}, '../unsafe'), ({'sha1': 'a'*40}, 'x\ny')]:
+            with self.assertRaises(ValueError):
+                m.provenance(json.dumps({'git': git, 'path_in_vcs': path}))
+
+    def test_supplement_never_approves_and_binds_lock_identity(self):
+        key, repo = next(iter(m.UPSTREAM_GAPS.items()))
+        rec = dict(zip(('name', 'version', 'lock_sha256'), key))
+        rec.update(repository=repo, source_revision={'commit': 'a'*40, 'path_in_vcs': ''},
+                   evidence_status='missing_declaration_or_text')
+        calls = []
+        def fetch(*args):
+            calls.append(args)
+            return {'LICENSE-MIT': b'example'}
+        bad = dict(rec, lock_sha256='0'*64)
+        m.supplement(bad, self.root, fetch)
+        m.supplement(dict(rec, repository='https://invalid.example'), self.root, fetch)
+        self.assertEqual(calls, [])
+        m.supplement(rec, self.root, fetch)
+        self.assertEqual(calls, [(repo, 'a'*40, '')])
+        self.assertEqual(rec['evidence_status'], 'missing_declaration_or_text')
+        self.assertEqual(rec['upstream_evidence']['status'], 'human_review_required')
+        self.assertEqual(rec['upstream_evidence']['files'][0]['sha256'], m.digest(b'example'))
+
+    def test_supplement_failure_remains_blocking(self):
+        key, repo = next(iter(m.UPSTREAM_GAPS.items()))
+        rec = dict(zip(('name', 'version', 'lock_sha256'), key))
+        rec.update(repository=repo, source_revision={'commit': 'a'*40, 'path_in_vcs': ''},
+                   evidence_status='missing_declaration_or_text')
+        def fail(*args):
+            raise subprocess.TimeoutExpired('git', 60)
+        m.supplement(rec, self.root, fail)
+        self.assertEqual(rec['upstream_evidence']['status'], 'fetch_failed')
+        self.assertEqual(rec['evidence_status'], 'missing_declaration_or_text')
+
+    def test_exact_git_revision_read_without_checkout(self):
+        repo = self.root / 'upstream-fixture'
+        repo.mkdir()
+        def git(*args):
+            return subprocess.check_output(['git', '-C', str(repo), *args], stderr=subprocess.DEVNULL)
+        git('init', '-q')
+        (repo / 'LICENSE-MIT').write_bytes(b'old license')
+        (repo / 'crate').mkdir()
+        (repo / 'crate' / 'Cargo.toml').write_bytes(b'[package]')
+        git('add', '.')
+        git('-c', 'user.name=Test', '-c', 'user.email=test@local', 'commit', '-qm', 'first')
+        sha = git('rev-parse', 'HEAD').decode().strip()
+        (repo / 'LICENSE-MIT').write_bytes(b'new license')
+        git('add', '.')
+        git('-c', 'user.name=Test', '-c', 'user.email=test@local', 'commit', '-qm', 'second')
+        self.assertEqual(m.git_evidence(repo.as_uri(), sha, 'crate'),
+                         {'LICENSE-MIT': b'old license', 'crate/Cargo.toml': b'[package]'})
 
 
 if __name__ == '__main__':

@@ -44,7 +44,7 @@ jobs:
           for target in aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android; do
             cargo +1.93.1 metadata --locked --offline --format-version 1 --manifest-path experimental/smoltcp/Cargo.toml --filter-platform "$target" > "licence-metadata/$target.json"
           done
-          python3 scripts/collect-rust-licences.py experimental/smoltcp/Cargo.lock licence-metadata "${CARGO_HOME:-$HOME/.cargo}/registry/cache" licence-evidence
+          python3 scripts/collect-rust-licences.py experimental/smoltcp/Cargo.lock licence-metadata "${CARGO_HOME:-$HOME/.cargo}/registry/cache" licence-evidence --fetch-upstream
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
