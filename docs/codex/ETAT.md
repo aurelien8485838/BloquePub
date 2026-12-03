@@ -112,3 +112,9 @@ Profil DNS mixte ABBA, 40 millions de consultations mesurées, 1/4 threads avec/
 
 ## 1.9.6 — lot 7 local
 Scanner hosts sans regex, 512 assertions différentielles supplémentaires, suites locales réussies. Benchmark coexistence deux index ABBA sur 198577 domaines synthétiques et 22 embarqués : allocations -57,7% vs lot6, -67,8% vs 1.9.5 ; mémoire vivante quasiment inchangée. Liste distante inaccessible (DNS), A-006 reste partiel. Référence distante confirmée cdec05872e63b84c646e225ceedd0f070be4d93c. Maven indépendant, contre-audit et CI/Android restent ouverts. Voir AUDIT-1.9.6.md.
+
+## 1.9.6 — lot 8 local (Maven)
+Préparation A-008 sur base ZIP lot7, distant 1.9.5 cdec05872e63b84c646e225ceedd0f070be4d93c confirmé. Collecte manuelle sur branche indépendante, deux caches Gradle neufs, politique SHA-256 et test négatif préparés. Aucun fichier approuvé, aucune résolution réelle locale (Gradle absent). A-008 ouvert ; lancer CI d'audit autorisée, examiner provenance puis intégrer métadonnées revues. Contre-audit et recette Android restent à réaliser. Version et release verrouillée inchangées. Voir docs/AUDIT-MAVEN-CHECKSUMS.md.
+
+## 1.9.6 — lot 9, candidate consolidée locale
+Base distante codex/correction-1.9.5 cdec05872e63b84c646e225ceedd0f070be4d93c confirmée ; base de travail ZIP lot 8, manifeste conforme. Contre-audit ciblé des chemins modifiés, durcissement de la validation XML Maven (lecture bornée, texte inattendu, absence de seconde lecture, création exclusive). 144 tests Python et suites Java, branding et supply-chain réussis. Pas de nouvelle mesure de performance. CI complète, artefacts réels et recette Android requis ; A-006/A-008/A-019 restent ouverts. Pas de passage à 1.9.7 ni de publication. Voir AUDIT-1.9.6.md.

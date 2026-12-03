@@ -155,17 +155,24 @@ jobs:
           python3 scripts/test-gradle-reports.py
           python3 scripts/test-maven-audit.py
           python3 scripts/test-maven-pins.py
+          python3 scripts/test-maven-checksums.py
+          if test -f gradle/verification-metadata.xml; then
+            python3 scripts/check-maven-checksums.py gradle/verification-metadata.xml
+          fi
           python3 scripts/test-android-privacy.py
           python3 scripts/test-ui-policy.py
           python3 scripts/check-branding.py
           mkdir -p app/build/reports/security
+          if test ! -f gradle/verification-metadata.xml; then
+            echo "::warning::Maven SHA-256 metadata not yet approved; development build only"
+          fi
           gradle --version > app/build/reports/security/gradle-version.txt
-          gradle --no-daemon --console=plain buildEnvironment :app:buildEnvironment > app/build/reports/security/gradle-build-environment.txt
+          gradle --no-daemon --dependency-verification strict --console=plain buildEnvironment :app:buildEnvironment > app/build/reports/security/gradle-build-environment.txt
           for cfg in debugRuntimeClasspath releaseRuntimeClasspath; do
-            gradle --no-daemon --console=plain :app:dependencies --configuration "$cfg" > "app/build/reports/security/$cfg.txt"
+            gradle --no-daemon --dependency-verification strict --console=plain :app:dependencies --configuration "$cfg" > "app/build/reports/security/$cfg.txt"
           done
           python3 scripts/check-gradle-reports.py app/build/reports/security
-          gradle --no-daemon --no-configuration-cache --console=plain :exportSecurityInventory :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleRelease
+          gradle --no-daemon --dependency-verification strict --no-configuration-cache --console=plain :exportSecurityInventory :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleRelease
           apk=app/build/outputs/apk/debug/app-debug.apk
           test -s "$apk"
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 "$apk"
@@ -199,6 +206,76 @@ jobs:
             app/build/reports/lint-results*
             app/build/reports/security/
           if-no-files-found: warn
+  maven-checksum-candidate:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/audit-maven-1.9.6'
+    needs: android-native
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
+        with:
+          gradle-version: '8.14.8'
+          cache-disabled: true
+      - uses: android-actions/setup-android@138b5fb1cf087fdb4c5f3c621466fe304d0cf2e3 # v4.0.3
+      - run: sdkmanager 'platforms;android-35' 'build-tools;34.0.0' 'build-tools;35.0.0'
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: native-*
+          path: native-out
+      - name: Collect unreviewed Gradle checksum candidate (no publication)
+        run: |
+          set -euo pipefail
+          test ! -e gradle/verification-metadata.xml
+          export GRADLE_USER_HOME="$(mktemp -d "$RUNNER_TEMP/gradle-evidence.XXXXXX")"
+          first_home="$GRADLE_USER_HOME"
+          second_home="$(mktemp -d "$RUNNER_TEMP/gradle-replay.XXXXXX")"
+          trap 'rm -rf "$first_home" "$second_home"' EXIT
+          for pair in 'aarch64-linux-android:arm64-v8a' 'armv7-linux-androideabi:armeabi-v7a' 'i686-linux-android:x86' 'x86_64-linux-android:x86_64'; do
+            target="${pair%:*}"
+            abi="${pair#*:}"
+            dst="app/src/main/jniLibs/$abi"
+            mkdir -p "$dst"
+            cp "native-out/native-$target/libbloquepub_tcp_spike.so" "$dst/"
+            test -s "$dst/libbloquepub_tcp_spike.so"
+          done
+          mkdir -p maven-evidence
+          gradle --no-daemon --no-configuration-cache --console=plain --write-verification-metadata sha256 :exportSecurityInventory :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleRelease
+          test -s gradle/verification-metadata.xml
+          python3 scripts/check-maven-checksums.py gradle/verification-metadata.xml
+          cp gradle/verification-metadata.xml maven-evidence/verification-metadata.candidate.xml
+          cp app/build/reports/security/maven-inventory.json maven-evidence/maven-inventory.first.json
+          export GRADLE_USER_HOME="$second_home"
+          rm -rf .gradle build app/build
+          gradle --no-daemon --no-configuration-cache --console=plain --dependency-verification strict :exportSecurityInventory :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleRelease
+          cmp gradle/verification-metadata.xml maven-evidence/verification-metadata.candidate.xml
+          cp app/build/reports/security/maven-inventory.json maven-evidence/
+          cmp maven-evidence/maven-inventory.first.json maven-evidence/maven-inventory.json
+          # A deliberately incorrect AGP checksum must cause a verification failure,
+          # not merely an unrelated non-zero Gradle exit. Never export it as a candidate.
+          python3 scripts/check-maven-checksums.py gradle/verification-metadata.xml --negative-copy "$RUNNER_TEMP/maven-negative.xml"
+          cp "$RUNNER_TEMP/maven-negative.xml" gradle/verification-metadata.xml
+          negative_status=0
+          gradle --no-daemon --no-configuration-cache --console=plain --dependency-verification strict help > maven-evidence/negative-test.log 2>&1 || negative_status=$?
+          cp maven-evidence/verification-metadata.candidate.xml gradle/verification-metadata.xml
+          test "$negative_status" -ne 0
+          grep -Fi 'Dependency verification failed' maven-evidence/negative-test.log
+          grep -F 'gradle-8.13.2.jar' maven-evidence/negative-test.log
+          git diff --exit-code
+          git rev-parse HEAD > maven-evidence/commit.txt
+          printf '%s\n' 'UNREVIEWED: observed hashes only; strict replay is not provenance validation.' > maven-evidence/STATUS.txt
+          (cd maven-evidence && sha256sum verification-metadata.candidate.xml maven-inventory.json maven-inventory.first.json commit.txt STATUS.txt negative-test.log > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: Maven-checksum-candidate-UNREVIEWED
+          path: maven-evidence/
+          if-no-files-found: error
   release:
     # Publication disabled for development builds; enable only after validation.
     if: ${{ false }} # 1.4.1: hard lock; unified device validation pending
@@ -251,7 +328,9 @@ jobs:
           trap 'rm -f "$BP_KEYSTORE"' EXIT
           test -n "$BP_KEY_B64" && test -n "$BP_STORE_PASSWORD" && test -n "$BP_KEY_PASSWORD"
           printf '%s' "$BP_KEY_B64" | base64 --decode > "$BP_KEYSTORE"
-          gradle --no-daemon :app:assembleRelease
+          test -s gradle/verification-metadata.xml
+          python3 scripts/check-maven-checksums.py gradle/verification-metadata.xml
+          gradle --no-daemon --dependency-verification strict :app:assembleRelease
           cp app/build/outputs/apk/release/app-release.apk BloquePub.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose BloquePub.apk
           python3 scripts/check-tcp-apk.py BloquePub.apk

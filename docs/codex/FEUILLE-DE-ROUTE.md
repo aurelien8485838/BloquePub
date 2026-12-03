@@ -47,3 +47,7 @@ Lot 5 : préparation asynchrone des rapports (A-019 partiel), contrôles statiqu
 Lot 6 : profil mixte DNS et concurrence JVM validés, sans changement moteur ; latences individuelles, trafic réseau réel et ART restent à mesurer. Poursuivre A-006 coexistence et pic mémoire puis Maven indépendant et consolidation. Publication verrouillée.
 
 Lot 7 : scanner hosts et benchmark coexistence deux index sur JVM, A-006 partiel (liste distante indisponible, PSS et pic Android non mesurés). Poursuivre empreintes Maven sur branche indépendante, contre-audit et recette ; publication verrouillée.
+
+Lot 8 : collecte Maven A-008 préparée sur branche indépendante, contrôle strict et négatif à exécuter en CI ; preuve de provenance et approbation humaine avant intégration du XML. Ne pas fermer A-008 sans ces preuves. Contre-audit de tous les lots, A-006/A-019 et recette physique restent ouverts. Publication verrouillée.
+
+Lot 9 : contre-audit ciblé du delta et durcissement Maven local, 144 tests Python et suites Java réussis. Candidate consolidée pour CI de développement ; contre-audit intégral et validation physique restent incomplets. Exécuter CI sur branche de préparation, audit Maven sur branche dédiée et recette comparative Android avant clôture. A-006/A-008/A-019 restent ouverts ; publication verrouillée.
