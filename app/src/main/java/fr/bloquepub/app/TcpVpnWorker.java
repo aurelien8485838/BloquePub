@@ -6,7 +6,6 @@ import java.util.Arrays;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
@@ -27,6 +26,7 @@ public final class TcpVpnWorker implements AutoCloseable {
     private final ArrayBlockingQueue<byte[]> packets=new ArrayBlockingQueue<>(PACKETS);
     private final ArrayBlockingQueue<Reply> replies=new ArrayBlockingQueue<>(REPLIES);
     private final Thread thread;private volatile boolean closed;
+    private final WorkerWake wake=new WorkerWake();
     private final Runnable ready;
     private final NetworkDiagnostics stats;private final int channel;
     public TcpVpnWorker(int family,MultiTcpTransport.Engine engine,Executor pool,Resolve resolve,Send send,
@@ -48,29 +48,34 @@ public final class TcpVpnWorker implements AutoCloseable {
     }
     private boolean alive(){return !closed&&running.getAsBoolean();}
     /** Queue full means packet loss; smoltcp/client retransmission handles it. */
-    public boolean offer(byte[] packet,int len){if(!alive()||TcpIpPacket.family(packet,len)!=family)return false;boolean ok=packets.offer(Arrays.copyOf(packet,len));if(!ok)stats.dropped(channel);return ok;}
+    public boolean offer(byte[] packet,int len){if(!alive()||TcpIpPacket.family(packet,len)!=family)return false;boolean ok=packets.offer(Arrays.copyOf(packet,len));if(!ok)stats.dropped(channel);else wake.signal();return ok;}
     private void submit(long c,long r,byte[] query){
         long queued=clock.getAsLong();
         Runnable task=()->{
             if(!alive())return;byte[] response;
             try{if(clock.getAsLong()-queued>2000){stats.rejected(channel);throw new IOException("Expired queue");}response=resolve.resolve(query);if(response==null||response.length>65535||!Dns.validResponse(query,response))throw new IOException("Invalid response");}
             catch(IOException|RuntimeException e){response=Dns.error(query,Dns.question(query),2);}
-            if(alive()&&!replies.offer(new Reply(c,r,response)))stats.dropped(channel); // bounded; a lost reply expires safely
+            if(alive())enqueueReply(new Reply(c,r,response)); // bounded; a lost reply expires safely
         };
-        try{resolverPool.execute(task);}catch(RejectedExecutionException e){stats.rejected(channel);if(alive()&&!replies.offer(new Reply(c,r,Dns.error(query,Dns.question(query),2))))stats.dropped(channel);}
+        try{resolverPool.execute(task);}catch(RejectedExecutionException e){stats.rejected(channel);if(alive())enqueueReply(new Reply(c,r,Dns.error(query,Dns.question(query),2)));}
     }
+    private void enqueueReply(Reply r){if(replies.offer(r))wake.signal();else stats.dropped(channel);}
     private void run(){
         try(MultiTcpTransport tcp=new MultiTcpTransport(engine,family,new SecureRandom().nextLong(),this::submit,clock)){
             if(alive())ready.run();
             long origin=clock.getAsLong();boolean busy=false;
+            BooleanSupplier pending=()->!alive()||!packets.isEmpty()||!replies.isEmpty();
             while(alive()&&!Thread.currentThread().isInterrupted()){
-                byte[] p=packets.poll(busy?20:250,TimeUnit.MILLISECONDS);
+                wake.await(pending,busy?20:1000);
+                if(!alive())break;
+                byte[] p=packets.poll();
                 if(p!=null){if(!tcp.offer(p))stats.dropped(channel);for(int i=1;i<PACKETS;i++){p=packets.poll();if(p==null)break;if(!tcp.offer(p))stats.dropped(channel);}}
                 for(int i=0;i<REPLIES;i++){Reply r=replies.poll();if(r==null)break;if(!tcp.reply(r.connection,r.request,r.data))stats.dropped(channel);}
                 if(!alive())break;
                 busy=tcp.poll(Math.max(0,clock.getAsLong()-origin));stats.sessions(family,tcp.activeSessions());
+                stats.tcpPoll(family);
                 // Bound the drain as well, even if a native defect reports infinite data.
-                for(int i=0;i<PACKETS&&alive();i++){byte[] b=tcp.take();if(b.length==0)break;send.packet(b);}
+                for(int i=0;i<PACKETS&&alive();i++){byte[] b=tcp.take();if(b.length==0)break;send.packet(b);busy=true;}
             }
         }catch(InterruptedException e){Thread.currentThread().interrupt();if(alive())failed.accept(e);}
         catch(IOException|RuntimeException|LinkageError e){if(alive())failed.accept(e);}

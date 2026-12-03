@@ -63,3 +63,66 @@ rules=198577 payload=5647951 bytes build=706.93 ms
 max_rss_kib=86744 elapsed_s=0.76
 
 CI Android/Rust/JNI non exécutée localement.
+
+
+=== 1.5.3 : résultats locaux (OpenJDK 21, javac --release 17) ===
+45 assertions OK; 100000 entr?es al?atoires sans exception
+32 assertions r?seau OK; 100000 r?ponses mut?es sans exception
+316 assertions de reprise OK
+48 assertions TCP framing/IPv6 OK; 20000 flux et 20000 paquets IPv6 mut?s
+TCP sessions: 32 assertions OK
+TCP transport adapter: 37 assertions OK
+Multi TCP + routing: 61 assertions OK; 20000 random IP inputs
+Network diagnostics: 48 assertions OK
+TCP bounded pipeline: 28 assertions OK
+Synthetic deny set: 600 before, 300 after compaction
+Filter parser/index: 20028 assertions OK; 20000 differential queries
+TCP health: 128 assertions OK
+Shared DNS policy: 1329 assertions OK; 22 bundled domains; 10 offline controls; four channels
+Self-test runner OK: offline suite, consent gate, simulated network pass/fail
+Benchmark synthetic: 5647951 packed payload bytes; build ms=345.62734; alternating old/new lookup ms=[69, 80, 95, 80, 58, 73]; checksum=477594
+Compact index and diagnostics: 110023 assertions OK
+Rule staging and peak-memory construction: 2829 assertions OK
+Resource lifecycle and wake gate: 343 assertions OK
+test_alignment (__main__.Checks.test_alignment) ... ok
+test_apk_four_abis (__main__.Checks.test_apk_four_abis) ... ok
+test_apk_missing_abi (__main__.Checks.test_apk_missing_abi) ... ok
+test_apk_native_free (__main__.Checks.test_apk_native_free) ... ok
+test_apk_wrong_arch (__main__.Checks.test_apk_wrong_arch) ... ok
+test_incongruent (__main__.Checks.test_incongruent) ... ok
+test_no_load (__main__.Checks.test_no_load) ... ok
+test_small_alignment (__main__.Checks.test_small_alignment) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.002s
+
+OK
+values: onprimary/primary 9.75:1
+values: onprimarycontainer/primarycontainer 10.45:1
+values: onsurface/surface 14.95:1
+values: onsurfacevariant/surface 7.53:1
+values: onsurface/background 14.08:1
+values: onsurfacevariant/background 7.09:1
+values-night: onprimary/primary 10.45:1
+values-night: onprimarycontainer/primarycontainer 6.68:1
+values-night: onsurface/surface 13.12:1
+values-night: onsurfacevariant/surface 8.91:1
+values-night: onsurface/background 15.08:1
+values-night: onsurfacevariant/background 10.24:1
+Branding static check OK: 24 XML files; 15 PNG headers; names, resources, icons, contrast.
+
+Benchmark comparatif final :
+run=1 variant=old
+idle_ms=3201 poll_cycles_two_workers=24
+run=1 variant=new
+idle_ms=3200 poll_cycles_two_workers=6
+run=2 variant=old
+idle_ms=3200 poll_cycles_two_workers=24
+run=2 variant=new
+idle_ms=3200 poll_cycles_two_workers=6
+run=3 variant=old
+idle_ms=3200 poll_cycles_two_workers=24
+run=3 variant=new
+idle_ms=3200 poll_cycles_two_workers=6
+
+Compilation Android/Lint/Rust/JNI non exécutée localement.

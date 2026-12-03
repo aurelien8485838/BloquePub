@@ -17,7 +17,8 @@ public final class TestCenterActivity extends Activity {
     private static final String[] MANUAL={"Navigation Wi-Fi", "Navigation données mobiles", "UDP IPv4 via application externe", "UDP IPv6 via application externe", "TCP IPv4 via application externe", "TCP IPv6 via application externe", "Exceptions de domaines", "Exclusion d’applications", "Bascule Wi-Fi / mobile", "Mode avion puis reprise", "Veille 30 min", "Redémarrage du téléphone", "Actualisation des filtres", "Comparaison publicités sans / avec VPN", "Endurance 24 h et batterie", "Repli UDP après panne TCP réelle", "Installation / mise à jour avec signature compatible"};
     private static final String[] CHOICES={"Non testé", "Réussi (déclaré)", "Échec (déclaré)", "Non applicable"};
     private final Spinner[] manual=new Spinner[MANUAL.length];
-    private TextView result;
+    private TextView result,probeStatus;
+    private MemoryProbe probe(){return ((PepouzeApp)getApplication()).memoryProbe();}
     private Button run,share,save,cancel,copy;
     private CheckBox network;
     private EditText notes;
@@ -38,6 +39,11 @@ public final class TestCenterActivity extends Activity {
         run=button(l,"Lancer les tests automatiques",this::start);
         cancel=button(l,"Annuler la campagne",()->{Thread t=worker;if(t!=null)t.interrupt();cancel.setEnabled(false);});cancel.setEnabled(false);
         result=text(l,automatic,14);result.setTextIsSelectable(true);
+        text(l,getString(R.string.memory_probe_title),22);
+        text(l,getString(R.string.memory_probe_help),14);
+        probeStatus=text(l,probe().status(),14);
+        button(l,getString(R.string.memory_probe_start),()->{if(running)return;probe().arm();probeStatus.setText(probe().status());});
+        button(l,getString(R.string.memory_probe_status),()->probeStatus.setText(probe().status()));
         text(l,"Recette réelle sur le téléphone",22);
         text(l,"Les sockets de Pépouze ne traversent pas son VPN. Pour tester le tunnel, utilisez une autre application non exclue (par exemple Termux avec dnsutils). Ne désactivez pas une protection indispensable pour effectuer un test.",14);
         text(l,"Dans Termux, VPN actif :\n dig +notcp +time=5 +tries=1 @10.231.0.2 example.com A\n dig +tcp +time=5 +tries=1 @10.231.0.2 example.com A\n dig -6 +notcp +time=5 +tries=1 @fd42:4250::2 example.com AAAA\n dig -6 +tcp +time=5 +tries=1 @fd42:4250::2 example.com AAAA\n Répétez avec doubleclick.net : NXDOMAIN attendu si bloqué par les règles courantes. Vérifiez les compteurs correspondants. Une exception peut modifier le résultat.",14);
@@ -54,7 +60,7 @@ public final class TestCenterActivity extends Activity {
     private String connectivity(){try{ConnectivityManager c=getSystemService(ConnectivityManager.class);Network n=c==null?null:c.getActiveNetwork();NetworkCapabilities x=n==null?null:c.getNetworkCapabilities(n);if(x==null)return "indisponible";return "Wi-Fi="+x.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)+", mobile="+x.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)+", VPN="+x.hasTransport(NetworkCapabilities.TRANSPORT_VPN)+", validé="+x.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)+", DNS privé actif="+privateDns(c,n);}catch(RuntimeException e){return "indisponible";}}
     private String privateDns(ConnectivityManager c,Network n){if(Build.VERSION.SDK_INT<28)return "non applicable";LinkProperties p=c.getLinkProperties(n);return p==null?"inconnu":Boolean.toString(p.isPrivateDnsActive());}
     private void setRunning(boolean b){running=b;run.setEnabled(!b);cancel.setEnabled(b);network.setEnabled(!b);copy.setEnabled(!b);save.setEnabled(!b);share.setEnabled(!b);}
-    private void start(){if(running)return;captureBaseline();setRunning(true);automatic="Campagne en cours (résultat non définitif).\n";result.setText(automatic);boolean consent=network.isChecked();
+    private void start(){if(running)return;probe().cancelUnfinished();probeStatus.setText(probe().status());captureBaseline();setRunning(true);automatic="Campagne en cours (résultat non définitif).\n";result.setText(automatic);boolean consent=network.isChecked();
         worker=new Thread(()->{
             SelfTest.Report r=new SelfTest.Report();long t=SystemClock.elapsedRealtime(),cpu=Debug.threadCpuTimeNanos();long pss=Debug.getPss();
             try{RuleParser.Parsed p=RuleParser.parseBoth(getAssets().open("domains.txt"));Rules.Snapshot live=Rules.snapshot;SelfTest.offline(r,p,live::blocked);}catch(Exception|LinkageError|AssertionError e){r.add("LOCAL-SUITE",SelfTest.Status.FAIL,e.getClass().getSimpleName());}
@@ -71,8 +77,10 @@ public final class TestCenterActivity extends Activity {
         b.append("\n").append(automatic).append("\nCOMPTEURS RÉELS (passifs, cumulés depuis le dernier tunnel)\n");NetworkDiagnostics d=DnsVpn.diagnostics;NetworkDiagnostics.Snapshot end=d.snapshot();boolean same=d==startStats;
         b.append("Même instance de tunnel depuis le début de l’observation: ").append(same).append("\nDurée observation ms: ").append(SystemClock.elapsedRealtime()-startAt).append("\nBatterie début/fin (%): ").append(startBattery).append(" / ").append(battery()).append(" (non attribuable à Pépouze seul)\nPSS actuel Kio: ").append(Debug.getPss()).append("\n").append(memoryDetails()).append("\n").append(end.details()).append("\n");
         String[] channels={"UDP4","UDP6","TCP4","TCP6"};for(int i=0;i<4;i++){long[] x=end.rows[i];b.append(channels[i]).append(" total=").append(x[0]).append(" bloquées=").append(x[1]).append(" échecs=").append(x[2]).append(" moyenne_ms=").append(x[0]==0?"N/A":end.mean(i)).append(" max_ms=").append(x[4]).append(" rejets=").append(x[5]).append(" pertes=").append(x[6]);if(same)b.append(" delta_total=").append(x[0]-startSnapshot.rows[i][0]).append(" delta_blocages=").append(x[1]-startSnapshot.rows[i][1]);b.append('\n');}
+        b.append("\n").append(probe().report()).append("\n");
         b.append("Sessions TCP v4/v6: ").append(Arrays.toString(end.sessions)).append("\nPaquets invalides/non pris en charge: ").append(end.invalidPackets).append("\n\nRECETTE MANUELLE (déclarations utilisateur, non vérifiées automatiquement)\n");for(int i=0;i<MANUAL.length;i++)b.append(MANUAL[i]).append(" : ").append(CHOICES[manual[i].getSelectedItemPosition()]).append('\n');b.append("Observations : ").append(notes.getText()).append("\n\nLIMITES : les tests internes ne traversent pas le TUN; les compteurs passifs ne prouvent pas à eux seuls un échange précis. Aucun taux de blocage réel ni garantie 100 %. Pas de journal de navigation.\n");return b.toString();}
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putString("automatic",running?"Campagne interrompue par recréation de l’écran; relancer.\n":automatic);out.putString("pending",pendingExport);out.putBoolean("network",network.isChecked());int[] a=new int[manual.length];for(int i=0;i<a.length;i++)a[i]=manual[i].getSelectedItemPosition();out.putIntArray("manual",a);out.putString("notes",notes.getText().toString());}
     @Override protected void onActivityResult(int request,int code,Intent data){super.onActivityResult(request,code,data);if(request==EXPORT){String value=pendingExport;pendingExport=null;if(code==RESULT_OK&&data!=null&&data.getData()!=null&&value!=null){try(OutputStream out=getContentResolver().openOutputStream(data.getData())){if(out==null)throw new IOException();out.write(value.getBytes(StandardCharsets.UTF_8));Toast.makeText(this,"Rapport enregistré",Toast.LENGTH_SHORT).show();}catch(IOException|RuntimeException e){Toast.makeText(this,"Échec de l’enregistrement",Toast.LENGTH_LONG).show();}}}}
+    @Override protected void onResume(){super.onResume();if(probeStatus!=null)probeStatus.setText(probe().status());}
     @Override protected void onDestroy(){Thread t=worker;if(t!=null)t.interrupt();super.onDestroy();}
 }

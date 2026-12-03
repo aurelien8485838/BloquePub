@@ -5,6 +5,8 @@ public final class NetworkDiagnostics {
     public static final int UDP4=0, UDP6=1, TCP4=2, TCP6=3;
     private final long[][] rows=new long[4][7];
     private final int[] sessions=new int[2];
+    private final long[] tcpPolls=new long[2];
+    public synchronized void tcpPoll(int family){int i=channel(false,family);tcpPolls[i]=plus(tcpPolls[i],1);}
     private long rejectedPackets,cacheHits,cacheMisses;
     static final int[] BOUNDS={0,1,2,5,10,20,50,100,200,500,1000,2000,5000,10000,30000,300000};
     private final long[][] hist=new long[4][BOUNDS.length];
@@ -28,17 +30,19 @@ public final class NetworkDiagnostics {
     public synchronized void invalidPacket(){invalidPacket(PacketReason.OTHER);}
     public synchronized void invalidPacket(PacketReason reason){rejectedPackets=plus(rejectedPackets,1);reasons[reason.ordinal()]=plus(reasons[reason.ordinal()],1);}
     public synchronized void sessions(int family,int count){sessions[channel(false,family)]=Math.max(0,Math.min(4,count));}
+    /** Cheap UI counter: no snapshot or array allocations. */
+    public synchronized long blocked(){long n=0;for(long[] r:rows)n=plus(n,r[1]);return n;}
     public synchronized Snapshot snapshot(){
         long[][] copy=new long[4][];for(int i=0;i<4;i++)copy[i]=rows[i].clone();
-        long[][] h=new long[4][];for(int i=0;i<4;i++)h[i]=hist[i].clone();return new Snapshot(copy,sessions.clone(),rejectedPackets,h,reasons.clone(),cacheHits,cacheMisses);
+        long[][] h=new long[4][];for(int i=0;i<4;i++)h[i]=hist[i].clone();return new Snapshot(copy,sessions.clone(),rejectedPackets,h,reasons.clone(),cacheHits,cacheMisses,tcpPolls.clone());
     }
     public static final class Snapshot {
         public final long[][] rows;public final int[] sessions;public final long invalidPackets;
-        public final long[][] histogram;public final long[] packetReasons;public final long cacheHits,cacheMisses;
-        private Snapshot(long[][] r,int[] s,long p,long[][] h,long[] reasons,long hits,long misses){rows=r;sessions=s;invalidPackets=p;histogram=h;packetReasons=reasons;cacheHits=hits;cacheMisses=misses;}
+        public final long[][] histogram;public final long[] packetReasons;public final long cacheHits,cacheMisses;public final long[] tcpPolls;
+        private Snapshot(long[][] r,int[] s,long p,long[][] h,long[] reasons,long hits,long misses,long[] polls){rows=r;sessions=s;invalidPackets=p;histogram=h;packetReasons=reasons;cacheHits=hits;cacheMisses=misses;tcpPolls=polls;}
         /** Upper bound of nearest-rank histogram percentile; -1 if no data. */
         public int percentile(int c,int percent){if(percent<1||percent>100)throw new IllegalArgumentException();long n=rows[c][0];if(n==0)return -1;long rank=(n/100)*percent+((n%100)*percent+99)/100,sum=0;for(int i=0;i<BOUNDS.length;i++){sum=plus(sum,histogram[c][i]);if(sum>=rank)return BOUNDS[i];}return BOUNDS[BOUNDS.length-1];}
-        public String details(){StringBuilder b=new StringBuilder("Cache consultations hit/miss: ").append(cacheHits).append(" / ").append(cacheMisses);for(PacketReason r:PacketReason.values())b.append("\nPaquets ").append(r.name()).append(": ").append(packetReasons[r.ordinal()]);for(int i=0;i<4;i++)b.append("\n").append(new String[]{"UDP4","UDP6","TCP4","TCP6"}[i]).append(" P50/P95/P99 bornes supérieures ms (-1=N/A): ").append(percentile(i,50)).append('/').append(percentile(i,95)).append('/').append(percentile(i,99));return b.toString();}
+        public String details(){StringBuilder b=new StringBuilder("Cache consultations hit/miss: ").append(cacheHits).append(" / ").append(cacheMisses).append("\nCycles TCP IPv4/IPv6 cumulés: ").append(tcpPolls[0]).append(" / ").append(tcpPolls[1]);for(PacketReason r:PacketReason.values())b.append("\nPaquets ").append(r.name()).append(": ").append(packetReasons[r.ordinal()]);for(int i=0;i<4;i++)b.append("\n").append(new String[]{"UDP4","UDP6","TCP4","TCP6"}[i]).append(" P50/P95/P99 bornes supérieures ms (-1=N/A): ").append(percentile(i,50)).append('/').append(percentile(i,95)).append('/').append(percentile(i,99));return b.toString();}
         public long blocked(){long n=0;for(long[] r:rows)n=plus(n,r[1]);return n;}
         public long mean(int c){return rows[c][0]==0?0:rows[c][3]/rows[c][0];}
     }

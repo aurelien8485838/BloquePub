@@ -1,9 +1,12 @@
-# Pépouze 1.5.2 — APK universel UDP + TCP, développement non diffusable
+# Pépouze 1.5.3 — APK universel UDP + TCP, développement non diffusable
 
 Bloqueur DNS Android gratuit, sans root ni compte. Projet Java 17, Android API 26 minimum, compileSdk et targetSdk 35. Le VPN local route seulement les adresses DNS virtuelles; le trafic restant passe normalement par le réseau. Les requêtes DNS autorisées sont transmises via HTTPS à Cloudflare, puis Google en secours; ces fournisseurs voient les requêtes. GitHub reçoit les requêtes de mise à jour et AdGuard les requêtes de téléchargement des filtres. Pépouze n'intègre aucune télémétrie ni journal de domaines.
 
 ## Identité Pépouze V2
 Ancien nom : BloquePub. Nouveau nom public : Pépouze, slogan « Naviguez pépouze. ». Le dépôt GitHub, les identifiants Android/JNI, la clé de signature et le contrat de fichiers de mise à jour historiques restent inchangés. Voir `docs/branding/INTEGRATION.md`.
+
+## Version 1.5.3 — interface, arrière-plan et réveils TCP
+Les ressources visuelles V2 restent identiques. Les images de l’accueil sont détachées à `onStop` et rechargées à `onStart`; les textes inchangés ne sont plus réappliqués. L’accueil cesse toujours son rafraîchissement lorsqu’il est en pause et utilise 2 s lorsque le VPN est stable, 5 s lorsqu’il est arrêté et 1 s en transition. Les workers TCP au repos vérifient leur moteur toutes les 1 s (contre 250 ms), mais les files de paquets et réponses les réveillent immédiatement; les sessions actives gardent la cadence maximale de 20 ms. Le centre de tests permet une comparaison mémoire volontaire premier plan/écrans masqués, avec CPU processus et delta de cycles TCP. Aucun suivi continu ni transmission automatique. Voir `AUDIT-1.5.3.md` et `docs/TEST-PERF-1.5.3.md`.
 
 ## Version 1.5.2 — réduction du pic mémoire de chargement
 Téléchargement des filtres vers un fichier temporaire privé borné à 16 Mio, validation avant remplacement atomique, fusion des règles dans les ensembles déjà analysés et compactage directement dans un tableau de références. L’index compact final et le rapport v2 sont conservés. Le téléchargement HTTPS reste hors verrou; les analyses et constructions sont sérialisées. Voir `AUDIT-1.5.2.md` et `scripts/benchmark-loading.sh`.
@@ -30,7 +33,7 @@ Migration : conserver le paquet historique `fr.bloquepub.app`; désactiver et d�
 Voir `AUDIT-1.4.1.md`, `VALIDATION.md` et `docs/TEST-UNIFIE-1.4.1.md`. Les anciens rapports et protocoles (y compris les documents 1.3.6 et 1.4.0 et la note d'intégration V2) sont conservés comme historique : leurs instructions de variantes séparées sont obsolètes.
 
 ## Actualiser le dépôt GitHub existant depuis Windows
-Ne pas réinitialiser Git, ni forcer de push. Base de cette version : `3161750dd20217a75cbf4595335583753d24d0c7`. Utiliser le correctif `Pepouze-1.5.0.patch` fourni séparément depuis le dépôt existant. Vérifier `git status --short` et `git rev-parse HEAD`, puis `git apply --check chemin-du-correctif`, `git apply chemin-du-correctif`, `git diff --stat`, `git add .`, `git commit -m "Pepouze 1.5.0 cache allocation optimization"`, `git push`. Si le correctif ne s'applique pas, ne pas forcer. Le ZIP complet est une alternative; ne pas écraser le dossier `.git`.
+Ne pas réinitialiser Git, ni forcer de push. Base de cette version : `1a653140526657781f842d972e44b38e7fcf1b0f`. Utiliser `Pepouze-1.5.3.patch` depuis le dépôt existant (la 1.5.2 est déjà intégrée). Vérifier `git status --short` et `git rev-parse HEAD`, puis `git apply --check chemin-du-correctif`, `git apply chemin-du-correctif`, `git diff --stat`, `git add .`, `git commit -m "Pepouze 1.5.3 UI lifecycle and idle TCP polling"`, `git push`. Si le correctif ne s’applique pas, ne pas forcer. Le ZIP complet est une alternative; ne pas écraser le dossier `.git`.
 
 ## Filtrage 1.4.0
 Lecture commune des règles et exceptions, prise en charge des lignes hosts IPv4/IPv6 avec plusieurs domaines, normalisation stricte des règles, limites de 16 Mio/4096 octets par ligne/400 000 entrées uniques par ensemble. Les lignes surdimensionnées sont ignorées; une liste téléchargée de moins de 1 000 blocages uniques est rejetée. Index immuable compacté par suffixes, exceptions prioritaires, instantané construit avant remplacement du fichier et publication en mémoire. Les règles invalides et modificateurs non pris en charge restent ignorés. Les gains sur une liste réelle, la mémoire et l'efficacité publicitaire ne sont pas encore mesurés. Voir `AUDIT-1.4.0.md` et `docs/TEST-FILTRES-1.4.0.md`.

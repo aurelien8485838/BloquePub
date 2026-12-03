@@ -34,4 +34,8 @@
     <string name="tcp_degraded">Protection DNS UDP uniquement</string>
     <string name="tcp_degraded_detail">Le moteur TCP est indisponible. Les requêtes TCP vers le DNS virtuel ne sont pas transmises. Faites une pause puis réactivez le blocage pour réessayer.</string>
     <string name="test_network_consent">Autoriser deux requêtes HTTPS DNS de test (example.com, A et AAAA, Cloudflare ou Google)</string>
+    <string name="memory_probe_title">Mémoire : comparaison premier plan / arrière-plan</string>
+    <string name="memory_probe_help">Lancez la mesure, attendez que le statut indique Prêt (actualisez le statut), appuyez sur Accueil et revenez après au moins 20 secondes. Aucun échantillonnage continu. Le VPN peut rester actif.</string>
+    <string name="memory_probe_start">Préparer la mesure comparative</string>
+    <string name="memory_probe_status">Actualiser le statut de la mesure</string>
 </resources>

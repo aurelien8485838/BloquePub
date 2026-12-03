@@ -27,3 +27,6 @@ Index compact : comparaisons différentielles et benchmark JVM réussis; PSS ré
 ## 1.5.2
 Base 1.5.1 : workflow 46998236567 réussi, 132 155 assertions Java, 8 tests Python, 7 tests Rust, 48 échanges JNI, quatre ABI, APK de 2 514 257 octets, Lint Debug/Release : 0 erreur et 4 avertissements historiques chacun.
 Nouvelle version : 134 984 assertions Java et 8 tests Python locaux réussis; benchmark de chargement sur JVM (RSS médian 116 036 contre 86 200 Kio). Compilation Android, Lint, JNI, actualisation réelle et mesures PSS sur appareil à confirmer. Publication toujours interdite.
+
+## 1.5.3
+Base 1.5.2 : workflow 46999941632 entièrement réussi (release ignorée). Nouvelle version : 135 327 assertions Java et 8 tests Python locaux réussis; benchmark JVM de workers simulés, 24 contre 6 cycles cumulés sur 3,2 s. Les callbacks Android, le prélèvement mémoire masqué, Lint, JNI, le véritable tunnel TCP et les performances Android restent à valider. Publication interdite.
