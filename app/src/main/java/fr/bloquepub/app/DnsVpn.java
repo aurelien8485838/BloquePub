@@ -19,7 +19,7 @@ public final class DnsVpn extends VpnService {
     private volatile long generation;
     private ConnectivityManager connectivity; private ConnectivityManager.NetworkCallback callback;
     private volatile Resolver resolver;
-    private int recoveryAttempts;
+    private final TunnelRecovery recovery=new TunnelRecovery();
     private long healthySince;
     private final Runnable watchdog=new Runnable(){public void run(){
         if(stopping||tun==null)return;
@@ -28,19 +28,23 @@ public final class DnsVpn extends VpnService {
             tunnelFailed(generation,"Résolveurs DNS indisponibles");return;
         }
         if(r!=null&&!r.isHealthy())healthySince=SystemClock.elapsedRealtime();
-        if(r!=null&&r.isHealthy()&&SystemClock.elapsedRealtime()-healthySince>=60000)recoveryAttempts=0;
+        if(r!=null&&r.isHealthy()&&SystemClock.elapsedRealtime()-healthySince>=60000)recovery.reset();
         MAIN.postDelayed(this,5000);
     }};
     // All tunnel transitions are serialized on the main looper.
     private void tunnelFailed(long token,String reason){
         if(generation!=token||stopping)return;
-        if(VpnService.prepare(this)!=null){stopping=true;recovering=false;closeTunnel();stopSelf();return;}
+        recoverTunnel(reason);
+    }
+    private void recoverTunnel(String reason){
+        MAIN.removeCallbacks(recover);
         closeTunnel();getSharedPreferences("bp",0).edit().putString("vpn_error",reason).apply();
-        if(recoveryAttempts++<2){recovering=true;updateTunnelNotification(R.string.protection_reconnecting);MAIN.postDelayed(recover,1000L*recoveryAttempts);}
+        long delay=recovery.nextDelay(stopping||VpnService.prepare(this)!=null);
+        if(delay>0){recovering=true;updateTunnelNotification(R.string.protection_reconnecting);MAIN.postDelayed(recover,delay);}
         else{stopping=true;recovering=false;stopSelf();}
     }
     private volatile boolean stopping;
-    private final Runnable recover=()->{if(!stopping&&tun==null)startTunnel();};
+    private final Runnable recover=()->{if(!stopping&&recovering&&tun==null)startTunnel(true);};
     private void watchNetwork(){
         if(callback!=null)return;
         connectivity=getSystemService(ConnectivityManager.class);
@@ -60,11 +64,14 @@ public final class DnsVpn extends VpnService {
     static final String RELOAD="fr.bloquepub.RELOAD";
     static final String STOP="fr.bloquepub.STOP";
     @Override public int onStartCommand(Intent intent,int flags,int id){
-        if(intent!=null&&STOP.equals(intent.getAction())){stopping=true;MAIN.removeCallbacks(recover);closeTunnel();stopSelf();return START_NOT_STICKY;}
-        if(intent!=null){recovering=false;stopping=false;recoveryAttempts=0;MAIN.removeCallbacks(recover);}
+        if(intent!=null&&STOP.equals(intent.getAction())){stopping=true;recovering=false;MAIN.removeCallbacks(recover);closeTunnel();stopSelf();return START_NOT_STICKY;}
+        if(stopping)return START_NOT_STICKY;
+        // Duplicate start intents must not reset or bypass the retry budget.
+        if(recovering)return START_STICKY;
+        if(intent!=null&&tun==null)recovery.reset();
         if(tun!=null&&intent!=null&&RELOAD.equals(intent.getAction()))closeTunnel();
         if(tun!=null)return START_STICKY;
-        return startTunnel();
+        return startTunnel(false);
     }
     private Notification tunnelNotification(int message){return new Notification.Builder(this,"vpn").setSmallIcon(R.drawable.ic_pepouze_notification).setContentTitle(getString(R.string.app_name)).setContentText(getString(message)).setOngoing(true).setContentIntent(Notifications.main(this)).addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel,getString(R.string.brand_stop),PendingIntent.getService(this,1,new Intent(this,DnsVpn.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT)).build()).build();}
     private void tcpReady(long token,TcpHealth health,int family){
@@ -75,7 +82,7 @@ public final class DnsVpn extends VpnService {
         MAIN.post(()->{if(generation==token&&active){if(tcpWorkers!=null)tcpWorkers.shutdownNow();updateTunnelNotification(R.string.tcp_degraded);}});
     }
     private void updateTunnelNotification(int message){NotificationManager nm=getSystemService(NotificationManager.class);if(nm!=null)try{nm.notify(1,tunnelNotification(message));}catch(SecurityException ignored){}}
-    private int startTunnel(){
+    private int startTunnel(boolean retry){
         Notifications.channels(this);
         startForeground(1,tunnelNotification(R.string.tcp_starting));
         try{
@@ -86,7 +93,7 @@ public final class DnsVpn extends VpnService {
             for(String pkg:getSharedPreferences("bp",0).getStringSet("excluded_apps",java.util.Collections.emptySet())) {
                 if(!pkg.equals(getPackageName()))try{b.addDisallowedApplication(pkg);}catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
             }
-            tun=b.establish();if(tun==null)throw new IOException("VPN indisponible");
+            tun=b.establish();if(tun==null||stopping)throw new IOException("VPN indisponible");
             final long token=++generation;final ParcelFileDescriptor fd=tun;
             final Resolver localResolver=new Resolver(Net::resolve, SystemClock::elapsedRealtime);resolver=localResolver;watchNetwork();
             workers=new ThreadPoolExecutor(4,4,30,TimeUnit.SECONDS,new ArrayBlockingQueue<>(32));workers.allowCoreThreadTimeOut(true);
@@ -96,7 +103,11 @@ public final class DnsVpn extends VpnService {
             final ThreadPoolExecutor tcpPool=tcpWorkers;
             ThreadPoolExecutor pool=workers;recovering=false;active=true;getSharedPreferences("bp",0).edit().remove("vpn_error").apply();
             reader=new Thread(()->loop(fd,pool,tcpPool,token,localResolver,stats,health),"bp-tun");reader.start();healthySince=SystemClock.elapsedRealtime();MAIN.removeCallbacks(watchdog);MAIN.postDelayed(watchdog,5000);return START_STICKY;
-        }catch(Exception e){closeTunnel();recovering=false;getSharedPreferences("bp",0).edit().putString("vpn_error",e.getClass().getSimpleName()).apply();stopSelf();return START_NOT_STICKY;}
+        }catch(Exception e){
+            String reason=e.getClass().getSimpleName();
+            if(retry){recoverTunnel(reason);return recovering?START_STICKY:START_NOT_STICKY;}
+            closeTunnel();stopping=true;recovering=false;getSharedPreferences("bp",0).edit().putString("vpn_error",reason).apply();stopSelf();return START_NOT_STICKY;
+        }
     }
     private void loop(ParcelFileDescriptor fd,ThreadPoolExecutor pool,ThreadPoolExecutor tcpPool,long token,Resolver localResolver,NetworkDiagnostics stats,TcpHealth health){
         TcpVpnWorker tcp4=null,tcp6=null;
@@ -127,7 +138,7 @@ public final class DnsVpn extends VpnService {
         r=Dns.fitUdp(p.query,q,r,p.maxDnsSize());
         synchronized(out){if(generation!=token)return;try{out.write(p.response(r));}catch(IOException e){MAIN.post(()->tunnelFailed(token,"Écriture du tunnel interrompue"));}}
     }
-    @Override public void onRevoke(){stopping=true;MAIN.post(()->{MAIN.removeCallbacks(recover);closeTunnel();stopSelf();});super.onRevoke();}
+    @Override public void onRevoke(){stopping=true;MAIN.post(()->{recovering=false;MAIN.removeCallbacks(recover);closeTunnel();stopSelf();});super.onRevoke();}
     private void closeTunnel(){MAIN.removeCallbacks(watchdog);generation++;tcpHealth.stop();active=false;resolver=null;if(workers!=null)workers.shutdownNow();if(tcpWorkers!=null)tcpWorkers.shutdownNow();tcpWorkers=null;if(reader!=null)reader.interrupt();if(tun!=null)try{tun.close();}catch(IOException ignored){}tun=null;workers=null;reader=null;}
     @Override public void onDestroy(){recovering=false;stopping=true;MAIN.removeCallbacks(recover);unwatchNetwork();closeTunnel();stopForeground(true);super.onDestroy();}
 }

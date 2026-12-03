@@ -144,6 +144,12 @@ class PrivacyPolicy(unittest.TestCase):
         s=(JAVA/'EnduranceProbe.java').read_text().split('void clear()',1)[1].split('boolean isBusy()',1)[0]
         self.assertIn('checkpoint.delete();ReportIo.requireAbsent(checkpoint.getBaseFile())',s)
         self.assertIn('if(error.isEmpty()){log=null;previous="";}',s)
+    def test_recovery_budget_wiring(self):
+        s=(JAVA/'DnsVpn.java').read_text()
+        self.assertIn('if(retry){recoverTunnel(reason);return recovering?START_STICKY:START_NOT_STICKY;}',s)
+        self.assertIn('if(recovering)return START_STICKY;',s)
+        self.assertIn('if(!stopping&&recovering&&tun==null)startTunnel(true);',s)
+        self.assertIn('recovery.nextDelay(stopping||VpnService.prepare(this)!=null)',s)
     def test_recovery_notification_not_stale(self):
         s=(JAVA/'DnsVpn.java').read_text().split('void tunnelFailed(',1)[1].split('private volatile boolean stopping',1)[0]
         self.assertIn('recovering=true;updateTunnelNotification(R.string.protection_reconnecting);MAIN.postDelayed(recover',s)

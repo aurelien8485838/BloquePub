@@ -84,3 +84,6 @@ Base ee6dce9a9b0ce59c4cc24e4cecf97b2976178f6d. Les deux lacunes defmt et jni-sys
 ## 1.9.3/32 — migration du dépôt
 
 Base `28b8189bd4595455469791a074f9dbe73b29668c`, CI 47193928719 : huit jobs actifs réussis, licence 44 entrées / zéro lacune documentaire, examen juridique ouvert. Candidate locale : URL canonique Pepouze, nom APK et paquet préservés, aucune autorisation de publication. Les anciennes versions peuvent nécessiter une mise à jour manuelle avec la même signature. CI et recette physique attendues.
+
+## Candidate 1.9.4/33 — récupération VPN
+Base distante `b6d30b27096c4a400d09ae6c649f524da0187a89`, CI 47198320019 réussie (8 jobs actifs). Correctif local : budget borné également sur échec de reconstruction, démarrages dupliqués sans remise à zéro, annulation à l’arrêt et à la révocation. 108 assertions JVM supplémentaires et un test statique Android. CI et recette physique requises ; politique de panne DNS prolongée inchangée. Audit Maven sur branche séparée, publication verrouillée. Voir AUDIT-1.9.4.md.

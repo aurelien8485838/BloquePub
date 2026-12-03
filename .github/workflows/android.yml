@@ -2,7 +2,7 @@ name: Android CI — Pépouze
 on:
   workflow_dispatch:
   push:
-    branches: [main, codex/preparation-1.6.2, codex/preparation-1.6.3, codex/preparation-1.6.4, codex/preparation-1.7.0, codex/preparation-1.8.0, codex/preparation-1.9.0, codex/preparation-1.9.1, codex/preparation-1.9.2, codex/preparation-1.9.3, codex/audit-licences-1.9.2, codex/validation-1.6.1]
+    branches: [main, codex/preparation-1.6.2, codex/preparation-1.6.3, codex/preparation-1.6.4, codex/preparation-1.7.0, codex/preparation-1.8.0, codex/preparation-1.9.0, codex/preparation-1.9.1, codex/preparation-1.9.2, codex/preparation-1.9.3, codex/preparation-1.9.4, codex/audit-licences-1.9.2, codex/validation-1.6.1]
     tags: ['v*']
   pull_request:
 permissions:
