@@ -2,7 +2,6 @@ package fr.bloquepub.app;
 
 import java.io.IOException;
 import java.security.SecureRandom;
-import java.util.Arrays;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
@@ -48,7 +47,7 @@ public final class TcpVpnWorker implements AutoCloseable {
     }
     private boolean alive(){return !closed&&running.getAsBoolean();}
     /** Queue full means packet loss; smoltcp/client retransmission handles it. */
-    public boolean offer(byte[] packet,int len){if(!alive()||TcpIpPacket.family(packet,len)!=family)return false;boolean ok=packets.offer(Arrays.copyOf(packet,len));if(!ok)stats.dropped(channel);else wake.signal();return ok;}
+    public boolean offer(byte[] packet,int len){if(!alive())return false;byte[] plain=TcpIpPacket.normalize(packet,len,family);if(plain==null)return false;boolean ok=packets.offer(plain);if(!ok)stats.dropped(channel);else wake.signal();return ok;}
     private void submit(long c,long r,byte[] query){
         long queued=clock.getAsLong();
         Runnable task=()->{

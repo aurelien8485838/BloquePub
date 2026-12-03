@@ -13,26 +13,33 @@ public final class Packet {
             if(h<20||h+8>n||b[9]!=17||(Dns.u16(b,6)&0x3fff)!=0)return null;
         }else if(v==6){if(n<48)return null;h=40;total=40+Dns.u16(b,4);src=8;dst=24;server=SERVER6;
             if(total!=n)return null;
-            int next=b[6]&255, extensions=0;
-            // Accept bounded, padding-only option headers. Routing, AH, ESP and
-            // non-atomic fragmentation are intentionally not supported.
-            while(next!=17){
-                if(++extensions>4||h+8>total)return null;
-                int following=b[h]&255;
-                if(next==44){if(b[h+1]!=0||Dns.u16(b,h+2)!=0)return null;h+=8;}
-                else if(next==0||next==60){
-                    if(next==0&&h!=40)return null;
-                    int end=h+8*((b[h+1]&255)+1);if(end>total)return null;
-                    int pos=h+2;while(pos<end){int kind=b[pos++]&255;if(kind==0)continue;if(kind!=1||pos>=end)return null;int size=b[pos++]&255;if(size>end-pos)return null;for(int j=0;j<size;j++)if(b[pos+j]!=0)return null;pos+=size;}h=end;
-                }else return null;
-                next=following;
-            }}
+            h=ipv6Transport(b,n,17);if(h<0)return null;
+        }
         else return null;
         if(total!=n||total<h+8)return null;
         for(int i=0;i<server.length;i++)if(b[dst+i]!=server[i])return null;
         int len=Dns.u16(b,h+4);if(Dns.u16(b,h)==0||Dns.u16(b,h+2)!=53||len<8||h+len!=total)return null;
         if(v==6&&Dns.u16(b,h+6)==0)return null;
         return new Packet(Arrays.copyOfRange(b,src,src+server.length),Dns.u16(b,h),Arrays.copyOfRange(b,h+8,h+len),v==6);
+    }
+    /** Only padding options and atomic fragments. No routing, security headers,
+     * unknown options, jumbograms or reassembly. Negative return means reject. */
+    static int ipv6Transport(byte[] b,int n,int protocol){
+        if(b==null||n<40||n>b.length||n>1500||(b[0]&0xf0)!=0x60||40+Dns.u16(b,4)!=n)return -1;
+        int next=b[6]&255,h=40;boolean fragment=false,dest=false;
+        for(int count=0;next!=protocol;count++){
+            if(count>=3||h+8>n)return -1;
+            int following=b[h]&255;
+            if(next==44){if(fragment||dest||b[h+1]!=0||Dns.u16(b,h+2)!=0)return -1;fragment=true;h+=8;}
+            else if(next==0||next==60){
+                if(next==0&&h!=40||next==60&&dest)return -1;
+                if(next==60)dest=true;
+                int end=h+8*((b[h+1]&255)+1);if(end>n)return -1;
+                int pos=h+2;while(pos<end){int kind=b[pos++]&255;if(kind==0)continue;if(kind!=1||pos>=end)return -1;int size=b[pos++]&255;if(size>end-pos)return -1;for(int j=0;j<size;j++)if(b[pos+j]!=0)return -1;pos+=size;}h=end;
+            }else return -1;
+            next=following;
+        }
+        return h;
     }
     public int maxDnsSize(){return ipv6?1452:1472;}
     public byte[] response(byte[] dns){
