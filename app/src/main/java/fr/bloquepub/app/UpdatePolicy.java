@@ -8,7 +8,7 @@ import java.util.Set;
 
 /** Offline, bounded policy shared by downloading, caching and installing an update. */
 final class UpdatePolicy {
-    static final String BASE = "https://github.com/aurelien8485838/BloquePub/releases/download/";
+    static final String BASE = "https://github.com/aurelien8485838/Pepouze/releases/download/";
     static final String NAME = "BloquePub.apk";
     static final int MAX_APK = 5 * 1024 * 1024 - 1;
     private static int[] parts(String version) {

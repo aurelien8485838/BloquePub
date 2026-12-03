@@ -110,6 +110,16 @@ class PrivacyPolicy(unittest.TestCase):
                        'r.same(saved(c)) && valid(c, apk(c), r)', 'Net.copy(in, out, r.size)'):
             self.assertIn(marker,s)
         self.assertNotIn('BloquePub.apk.sha256',s)
+    def test_canonical_update_repository(self):
+        updates=(JAVA/'Updates.java').read_text()
+        policy=(JAVA/'UpdatePolicy.java').read_text()
+        self.assertIn('static final String API = "https://api.github.com/repos/aurelien8485838/Pepouze/releases/latest";', updates)
+        self.assertIn('static final String BASE = "https://github.com/aurelien8485838/Pepouze/releases/download/";', policy)
+        self.assertNotIn('aurelien8485838/BloquePub', updates+policy)
+        self.assertIn('static final String NAME = "BloquePub.apk";', policy)
+        self.assertIn('Net.get(API, false, metadataBudget)', updates)
+        self.assertIn('Net.get(r.url(), true, downloadBudget)', updates)
+
     def test_update_promotion_contract(self):
         s=(JAVA/'Updates.java').read_text()
         self.assertLess(s.index('if (!UpdatePolicy.matches(f, r))'),s.index('pm.getPackageArchiveInfo'))

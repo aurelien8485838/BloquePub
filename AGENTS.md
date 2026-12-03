@@ -4,7 +4,7 @@
 Lire `docs/codex/ETAT.md`, `docs/codex/FEUILLE-DE-ROUTE.md` et, selon le sujet, `docs/codex/HISTORIQUE.md`, les AUDIT-*.md et VALIDATION.md. Vérifier git status, branche, HEAD et état réel du distant avant modification. Le code et les preuves CI priment sur les résumés historiques. Signaler toute divergence. Répondre en français.
 
 ## Contraintes non négociables
-- APK Android unique, universel (arm64-v8a, armeabi-v7a, x86, x86_64), package fr.bloquepub.app, dépôt aurelien8485838/BloquePub. Gratuit, sans root, compte, télémétrie, Google Play ou dépendance à Codex à l'exécution.
+- APK Android unique, universel (arm64-v8a, armeabi-v7a, x86, x86_64), package fr.bloquepub.app, dépôt aurelien8485838/Pepouze. Gratuit, sans root, compte, télémétrie, Google Play ou dépendance à Codex à l'exécution.
 - Java Android natif et Rust/smoltcp/JNI ; minSdk 26. Conserver IPv4/IPv6, UDP/TCP, filtrage exact par suffixe et exceptions prioritaires, repli UDP visible. Ne pas introduire de contournement non filtré. Pas de MITM HTTPS ni promesse de blocage total ou anonymat.
 - Préserver identité Pépouze V2, ressources originales, slogan Naviguez pépouze., couleurs #174D37 #D6F5C4 #F7F9F2 #79B65B, thème clair/sombre et accessibilité.
 - Diagnostics et endurance locaux, consentement aux tests réseau, aucun journal de domaines/adresses, aucune transmission automatique. Pas de nouvelles permissions/dépendances sans justification et accord. Ne jamais afficher secrets ou clés.

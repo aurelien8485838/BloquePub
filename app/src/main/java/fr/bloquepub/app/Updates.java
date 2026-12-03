@@ -11,7 +11,7 @@ import java.util.*;
 import javax.net.ssl.HttpsURLConnection;
 
 final class Updates {
-    static final String API = "https://api.github.com/repos/aurelien8485838/BloquePub/releases/latest";
+    static final String API = "https://api.github.com/repos/aurelien8485838/Pepouze/releases/latest";
     private static final Object DOWNLOAD = new Object();
     static File apk(Context c) { return new File(c.getFilesDir(), "update.apk"); }
     private static File receipt(Context c) { return new File(c.getFilesDir(), "update.receipt"); }

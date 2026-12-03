@@ -25,7 +25,7 @@ public final class UpdatePolicyTest {
     }
     public static void main(String[] args) throws Exception {
         UpdatePolicy.Release r = release(DIGEST, 123);
-        ok(r.url().equals(URL)); ok(r.same(UpdatePolicy.receipt(r.receipt().getBytes(StandardCharsets.US_ASCII))));
+        ok(r.url().equals("https://github.com/aurelien8485838/Pepouze/releases/download/v1.7.1/BloquePub.apk")); ok(r.url().equals(URL)); ok(r.same(UpdatePolicy.receipt(r.receipt().getBytes(StandardCharsets.US_ASCII))));
         ok(!r.same(release("sha256:" + "b".repeat(64), 123))); ok(!r.same(release(DIGEST, 124)));
         for (String v : new String[]{null, "", "2.0.", "2.bad.0", "2.0.0.1", "02.0.0", "2.0.-1", "2.0.2147483648", "2.0.0\n", "2.0.+1", "２.０.０"}) {
             ok(!UpdatePolicy.newer(v,"1.7.0")); ok(!UpdatePolicy.newer("3.0.0",v));
@@ -41,7 +41,7 @@ public final class UpdatePolicyTest {
         for (String d : new String[]{null,"","sha1:"+"a".repeat(64),"sha256:"+"z".repeat(64),DIGEST+"\n",DIGEST+"a"}) rejected(()->release(d,123));
         for (long size : new long[]{-1,0,UpdatePolicy.MAX_APK+1L,Long.MAX_VALUE}) rejected(()->release(DIGEST,size));
         ok(release(DIGEST,UpdatePolicy.MAX_APK).size==UpdatePolicy.MAX_APK);
-        for (String url : new String[]{URL+"?x=1", URL+"#a", URL.replace("https:","http:"), URL.replace("BloquePub/releases", "Elsewhere/releases"), "https://evil.example/"+UpdatePolicy.NAME})
+        for (String url : new String[]{URL+"?x=1", URL+"#a", URL.replace("https:","http:"), URL.replace("Pepouze/releases", "Elsewhere/releases"), URL.replace("Pepouze/releases", "BloquePub/releases"), URL.replace("Pepouze/releases", "pepouze/releases"), URL.replace("github.com/", "github.com.evil.example/"), URL.replace("aurelien8485838/", "other/"), URL.replace("Pepouze/releases", "Pepouze%2Freleases"), "https://evil.example/"+UpdatePolicy.NAME})
             rejected(()->UpdatePolicy.release(TAG,false,false,UpdatePolicy.NAME,"uploaded",url,DIGEST,123));
         rejected(()->UpdatePolicy.release(TAG,true,false,UpdatePolicy.NAME,"uploaded",URL,DIGEST,123));
         rejected(()->UpdatePolicy.release(TAG,false,true,UpdatePolicy.NAME,"uploaded",URL,DIGEST,123));

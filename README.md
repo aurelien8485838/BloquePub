@@ -1,4 +1,4 @@
-# Pépouze 1.9.2 — Consolidation expérimentale, développement non diffusable
+# Pépouze 1.9.3 — Migration du dépôt, développement non diffusable
 
 Bloqueur DNS Android gratuit, sans root ni compte. Projet Java 17, Android API 26 minimum, compileSdk et targetSdk 35. Le VPN local route seulement les adresses DNS virtuelles; le trafic restant passe normalement par le réseau. Les requêtes DNS autorisées sont transmises via HTTPS à Cloudflare, puis Google en secours; ces fournisseurs voient les requêtes. GitHub reçoit les requêtes de mise à jour et AdGuard les requêtes de téléchargement des filtres. Pépouze n'intègre aucune télémétrie ni journal de domaines.
 
@@ -47,7 +47,7 @@ Bouton Diagnostic réseau (local) : compteurs de traitements et blocages par UDP
 Pools UDP (4 threads, 32 tâches en attente) et TCP (2 threads, 8 tâches en attente) distincts; la file TCP applique un délai maximal d’attente de 2 s avant rejet, sans compter le temps de résolution. Cache/résolveur encore partagés. Requêtes DNS TCP pipelinées traitées en série, sans file non bornée. Le bouton de partage prématuré est retiré. État de vérification des filtres et APK plus explicite; HTTP 404 sur l’API de la dernière release est signalé comme aucune publication accessible.
 
 ## GitHub Actions
-Ouvrir https://github.com/aurelien8485838/BloquePub/actions. Après le push, le workflow unique `Android CI — Pépouze` doit tester Rust/JNI, compiler et contrôler l'alignement ELF des 4 ABI, puis construire et contrôler Debug et Release (Lint, APK universels, zipalign 16 Kio, signature Debug et taille < 5 Mio). Un seul artefact APK de test `Pepouze-test` (APK + SHA-256), rapport `Pepouze-Lint`; artefacts intermédiaires natifs réservés à la compilation. Le job release reste ignoré. Le futur fichier signé `BloquePub.apk` conserve son nom technique pour les mises à jour historiques.
+Ouvrir https://github.com/aurelien8485838/Pepouze/actions. Après le push, le workflow unique `Android CI — Pépouze` doit tester Rust/JNI, compiler et contrôler l'alignement ELF des 4 ABI, puis construire et contrôler Debug et Release (Lint, APK universels, zipalign 16 Kio, signature Debug et taille < 5 Mio). Un seul artefact APK de test `Pepouze-test` (APK + SHA-256), rapport `Pepouze-Lint`; artefacts intermédiaires natifs réservés à la compilation. Le job release reste ignoré. Le futur fichier signé `BloquePub.apk` conserve son nom technique pour les mises à jour historiques.
 
 ## Compilation Windows locale
 GitHub Actions est la voie recommandée. JDK 17, SDK Android 35, Build Tools 35.0.0 (34.0.0 aussi installé en CI), Gradle 8.14.8 et AGP 8.13.2 (CI 1.9.2 réussie), JAVA_HOME et ANDROID_HOME/PATH; Rust 1.93.1 et NDK 27.2.12479018 pour les quatre bibliothèques. Le script `scripts/build-windows.ps1` exige les quatre bibliothèques `app/src/main/jniLibs/<ABI>/libbloquepub_tcp_spike.so`, générées à partir des sources du même commit; il ne fabrique pas Rust sur Windows. Voir le workflow pour les commandes et options d'alignement. Aucun binaire natif, clé ou Gradle Wrapper binaire n'est inclus dans le ZIP source. Ne pas réutiliser une bibliothèque non vérifiée.
@@ -89,3 +89,7 @@ Les cinq lots d’audit sont réunis avec une correction candidate du classpath 
 
 ## Inventaire de licences (complément d’audit 1.9.2)
 Le job `license-evidence` recueille les textes et déclarations des archives Rust dont le SHA-256 correspond au verrou, et leur présence dans les graphes résolus par cible Android. Il ne valide pas les licences juridiquement et ne démontre pas le lien effectif dans chaque APK. Voir `docs/AUDIT-LICENCES.md`. La publication reste bloquée.
+
+## Migration 1.9.3
+
+Dépôt canonique `aurelien8485838/Pepouze`. Le paquet Android, le nom technique BloquePub.apk et les contrôles de signature, empreinte et version restent inchangés. Les anciennes versions peuvent nécessiter une installation manuelle signée : leur validation stricte de l’ancienne URL peut refuser la nouvelle. Publication verrouillée.

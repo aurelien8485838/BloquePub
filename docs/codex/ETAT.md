@@ -80,3 +80,7 @@ Branche `codex/audit-licences-1.9.2`, commit `f58da70a02882475d47d5fddd6ac8ad56a
 
 ### Complément documentaire licences (1.9.2)
 Base ee6dce9a9b0ce59c4cc24e4cecf97b2976178f6d. Les deux lacunes defmt et jni-sys-macros disposent désormais de preuves amont exactes examinées et épinglées. Validation technique documentaire locale uniquement (22 tests + rejeu des blobs CI). CI attendue, autorisation juridique false, publication verrouillée. Migration des URL Pepouze toujours à traiter.
+
+## 1.9.3/32 — migration du dépôt
+
+Base `28b8189bd4595455469791a074f9dbe73b29668c`, CI 47193928719 : huit jobs actifs réussis, licence 44 entrées / zéro lacune documentaire, examen juridique ouvert. Candidate locale : URL canonique Pepouze, nom APK et paquet préservés, aucune autorisation de publication. Les anciennes versions peuvent nécessiter une mise à jour manuelle avec la même signature. CI et recette physique attendues.
