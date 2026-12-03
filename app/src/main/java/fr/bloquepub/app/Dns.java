@@ -31,8 +31,41 @@ public final class Dns {
         return validResponse(q,r,question(q));
     }
     static boolean validResponse(byte[] q,byte[] r,Question a){
+        if(r==null||r.length>65535)return false;
         Question b=parseName(r);
-        return a!=null&&b!=null&&u16(q,0)==u16(r,0)&&(r[2]&0x80)!=0&&(r[2]&0x78)==0&&a.name.equals(b.name)&&u16(q,a.end-4)==u16(r,b.end-4)&&u16(q,a.end-2)==u16(r,b.end-2);
+        return a!=null&&b!=null&&u16(q,0)==u16(r,0)&&(r[2]&0x80)!=0&&(r[2]&0x78)==0&&a.name.equals(b.name)&&u16(q,a.end-4)==u16(r,b.end-4)&&u16(q,a.end-2)==u16(r,b.end-2)&&validRecordEnvelope(r,b.end);
+    }
+    /** Validate every RR envelope, not the type-specific RDATA semantics or DNSSEC.
+     * Bound name expansion and require complete section lengths, even with TC set. */
+    private static boolean validRecordEnvelope(byte[] r,int p){
+        int count=u16(r,6)+u16(r,8)+u16(r,10);
+        if(count>(r.length-p)/11)return false;
+        for(int i=0;i<count;i++){
+            p=skipWireName(r,p);
+            if(p<0||p>r.length-10)return false;
+            int len=u16(r,p+8);p+=10;
+            if(len>r.length-p)return false;
+            p+=len;
+        }
+        return p==r.length;
+    }
+    /** Bounded backward compression pointer traversal, shared with the cache. */
+    static int skipWireName(byte[] r,int start){
+        int p=start,end=-1,expanded=0,steps=0,ceiling=start;
+        while(p>=12&&p<r.length&&steps++<256){
+            int n=r[p++]&255;
+            if(n==0)return end<0?p:end;
+            if((n&192)==192){
+                if(p>=r.length)return -1;
+                int target=((n&63)<<8)|(r[p++]&255);
+                if(target<12||target>=p-2||target>=ceiling)return -1;
+                ceiling=target;if(end<0)end=p;p=target;
+            }else{
+                if(n>63||n>r.length-p||(expanded+=n+1)>254)return -1;
+                p+=n;
+            }
+        }
+        return -1;
     }
     /** RFC 6891: without a valid OPT record the UDP payload limit is 512 bytes. */
     public static int udpSize(byte[] q){

@@ -55,7 +55,7 @@ public final class DnsCache {
         while(entries.size()>limit||bytes>byteLimit)remove(entries.keySet().iterator().next());
     }
     // Validate compressed name chains, including backward pointers, bounds and expanded size.
-    static int skipName(byte[] r,int start){int p=start,end=-1,expanded=0,steps=0;while(p<r.length&&steps++<256){int n=r[p++]&255;if(n==0)return end<0?p:end;if((n&192)==192){if(p>=r.length)return -1;int target=((n&63)<<8)|(r[p++]&255);if(target<12||target>=p-2)return -1;if(end<0)end=p;p=target;}else{if(n>63||p+n>r.length||(expanded+=n+1)>254)return -1;p+=n;}}return -1;}
+    static int skipName(byte[] r,int start){return Dns.skipWireName(r,start);}
     static long u32(byte[] b,int p){return ((long)Dns.u16(b,p)<<16)|Dns.u16(b,p+2);}
     static void put32(byte[] b,int p,long n){Dns.put(b,p,(int)(n>>>16));Dns.put(b,p+2,(int)n);}
 }

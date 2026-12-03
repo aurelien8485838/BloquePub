@@ -67,3 +67,6 @@ Base GitHub : `4af6dcd1b4384d48902c3432e75d279fb02f7004` (CI 1.5.4, run 47003212
 
 ## 1.5.6 — Endurance locale
 Le centre de tests propose des campagnes passives de 30 min (intervalle cible 1 min), 2 h et 24 h (intervalle cible 5 min). Une seule campagne à la fois, sans wake lock, réseau supplémentaire ou service additionnel. Les mesures sont effectuées sur un thread dédié, avec un maximum de 291 échantillons. Le dernier rapport est sauvegardé localement dans un fichier privé atomique, remplaçable et effaçable hors campagne. Le rapport V2 inclut l'endurance; une campagne interrompue par l'arrêt du processus n'est pas reprise et son dernier point sauvegardé est identifié comme incomplet lors de la prochaine ouverture du centre. Le rapport n'est pas un journal de navigation. Les intervalles non observés sont indiqués; les échantillons et les compteurs ne garantissent pas la disponibilité continue. Voir `docs/TEST-ENDURANCE-1.5.6.md` pour le protocole et les limites.
+
+### 1.6.0 — Sécurité DNS et HTTPS
+Contrôles structurels des réponses DNS, restrictions des URL HTTPS et contrôle Age. Voir [AUDIT-1.6.0.md](AUDIT-1.6.0.md).

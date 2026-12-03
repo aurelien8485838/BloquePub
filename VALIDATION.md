@@ -36,3 +36,5 @@ Après validation CI, exporter un rapport V2 après navigation réelle (même tu
 
 ## 1.5.6 — Endurance
 CI 1.5.5 entièrement réussie (47004071138), publication verrouillée. Avant publication, valider la compilation 1.5.6, les tests de l'adaptateur sur Android, la récupération d'un rapport après interruption, les trois durées et l'arrêt manuel. Effectuer une campagne de 30 min, puis deux campagnes comparables de 24 h (avec et sans VPN), dans des conditions documentées et hors charge. Les intervalles sans échantillons doivent être signalés. Aucun score de stabilité continue ne peut être déduit d'un échantillonnage passif. Voir `docs/TEST-ENDURANCE-1.5.6.md`. Conserver les essais réels DNS UDP/TCP IPv4/IPv6, les transitions réseau et les tests antipublicité séparés. Publication officielle toujours verrouillée.
+
+1.6.0 : tests JVM/Python/branding réussis ; compilation Android, audit RustSec complet et tests physiques à réaliser. Voir AUDIT-1.6.0.md.

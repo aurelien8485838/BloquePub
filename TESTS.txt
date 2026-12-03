@@ -131,3 +131,5 @@ Compilation Android/Lint/Rust/JNI non exécutée localement.
 
 1.5.5 : CI GitHub 47004071138 réussie, 155403 assertions Java, 8 tests Python, 7 tests Rust, 48 échanges DNS JNI, 4 ABI et alignement ELF 16 Kio. APK debug 2514813 octets, SHA-256 002715a018f175fc65b475c2c99549c3f31fb20d33d0163db8946ba5a2c3bb52; archive et CRC vérifiés. Lint Debug/Release : 0 erreur, 4 avertissements historiques chacun. Publication ignorée.
 1.5.6 : OpenJDK 21, javac --release 17. scripts/test.sh : 155403 assertions historiques + 328 assertions d'endurance = 155731 assertions réussies; campagne de 24 h simulée (289 échantillons), limites, intervalles, changements de tunnel, état VPN/TCP, CPU, mémoire indisponible, batterie, arrêt et rapport. 8 tests Python et contrôle statique branding 24 XML, 15 en-têtes PNG, 12 contrastes réussis. Aucun test de 24 h réel, aucun benchmark d'énergie. Adaptateur Android, sauvegarde atomique et UI à valider sur appareil; Gradle/SDK/Rust non exécutés localement.
+
+1.6.0 : SecurityTest — 20045 assertions, dont 20000 mutations ; total 175776 assertions Java.
