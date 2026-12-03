@@ -1,0 +1,8 @@
+# Audit 1.5.4
+Base distante : 36ee68296984c79d43252c19d78f069d1afe9eeb (1.5.3), CI 47002299376 réussie. Les neuf fichiers préexistants modifiés ont été comparés par empreinte Git blob à ce commit. Les autres fichiers proviennent de l'archive source 1.5.3 sans comparaison individuelle.
+
+## Choix
+Le rapport physique 1.5.1 comptait 9 HIT et 110 MISS sans distinction des causes. Plutôt que d'agrandir le cache ou de relâcher les protections de validation DNS, le nouveau code distingue HIT, ABSENT, EXPIRED et BYPASS, et expose l'occupation estimée (pas la taille mémoire retenue réelle). Les en-têtes incompatibles sont rejetés avant construction du nom; une question déjà analysée est réutilisée lors de la validation de la réponse à insérer. La politique de filtrage, les conditions d'admissibilité, les TTL, les limites de taille et les identifiants DNS sont inchangés. Le résolveur collecte les durées des appels réellement effectués (y compris les exceptions) dans un histogramme de taille fixe. Une réponse SERVFAIL valide sur le plan DNS n'est pas une erreur de transport. Les appels refusés par le circuit ne figurent pas dans ces durées. Les compteurs et histogrammes sont locaux, sans domaines ni adresses. L'instrumentation ajoute un faible travail et une mémoire fixe; aucun gain net de performance n'a été mesuré.
+
+## Tests
+145350 assertions Java (dont 10023 nouvelles); 8 tests Python; contrôles graphiques statiques réussis. Les essais temporels du cache utilisent une horloge simulée. Android, Rust/JNI et Lint 1.5.4 non exécutés localement. Pas de modification du dépôt distant. Un seul APK et le verrou de publication sont conservés.

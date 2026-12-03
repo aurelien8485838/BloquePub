@@ -28,7 +28,10 @@ public final class Dns {
         byte[] r=Arrays.copyOf(b,q.end);r[2]=(byte)(0x80|(b[2]&1));r[3]=(byte)(0x80|code);for(int i=6;i<12;i++)r[i]=0;return r;
     }
     public static boolean validResponse(byte[] q,byte[] r){
-        Question a=question(q),b=parseName(r);
+        return validResponse(q,r,question(q));
+    }
+    static boolean validResponse(byte[] q,byte[] r,Question a){
+        Question b=parseName(r);
         return a!=null&&b!=null&&u16(q,0)==u16(r,0)&&(r[2]&0x80)!=0&&(r[2]&0x78)==0&&a.name.equals(b.name)&&u16(q,a.end-4)==u16(r,b.end-4)&&u16(q,a.end-2)==u16(r,b.end-2);
     }
     /** RFC 6891: without a valid OPT record the UDP payload limit is 512 bytes. */

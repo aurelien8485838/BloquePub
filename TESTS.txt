@@ -126,3 +126,5 @@ run=3 variant=new
 idle_ms=3200 poll_cycles_two_workers=6
 
 Compilation Android/Lint/Rust/JNI non exécutée localement.
+
+1.5.4 : exécution locale de scripts/test.sh, test-ci-checks.py et check-branding.py. 135327 assertions historiques + 10023 nouvelles = 145350 assertions Java; 8 tests Python; contrôle statique 24 XML, 15 en-têtes PNG et 12 contrastes. Les nouveaux tests comparent 10000 requêtes synthétiques à l'ancienne admissibilité au cache et vérifient les compteurs HIT/ABSENT/EXPIRED/BYPASS, l'occupation, les réponses invalides, SERVFAIL, l'invalidation réseau, l'isolation des instantanés et les percentiles avec horloge simulée. Aucun benchmark de gain CPU Android ni test physique 1.5.4 réalisé; CI Android, Rust et JNI 1.5.4 à exécuter.

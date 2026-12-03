@@ -24,13 +24,28 @@ public final class DnsCache {
         Entry(byte[] w,int[] o,long t,long ttl,int size){wire=w.clone();offsets=o;time=t;this.ttl=ttl;this.size=size;}
     }
     public DnsCache(int limit,int byteLimit,LongSupplier clock){if(limit<1||byteLimit<1)throw new IllegalArgumentException();this.limit=limit;this.byteLimit=byteLimit;this.clock=Objects.requireNonNull(clock);}
-    private static boolean eligible(byte[] q){Dns.Question a=Dns.question(q);return a!=null&&a.end==q.length&&Dns.u16(q,6)==0&&Dns.u16(q,8)==0&&Dns.u16(q,10)==0&&Dns.u16(q,a.end-2)==1&&q[3]==0&&(q[2]&255)<=1;}
+    // Reject unsupported headers before allocating a parsed domain (notably EDNS queries).
+    static Dns.Question eligibleQuestion(byte[] q){
+        if(q==null||q.length<17||q[3]!=0||(q[2]&255)>1||Dns.u16(q,6)!=0||Dns.u16(q,8)!=0||Dns.u16(q,10)!=0)return null;
+        Dns.Question a=Dns.question(q);return a!=null&&a.end==q.length&&Dns.u16(q,a.end-2)==1?a:null;
+    }
     public synchronized void clear(){entries.clear();bytes=0;}
     public synchronized int size(){return entries.size();}
     private void remove(Key k){Entry e=entries.remove(k);if(e!=null)bytes-=e.size;}
-    public synchronized byte[] get(byte[] q){if(!eligible(q))return null;Key k=new Key(q,false);Entry e=entries.get(k);if(e==null)return null;long elapsed=clock.getAsLong()-e.time;long age=elapsed/1000+(elapsed%1000==0?0:1);if(elapsed<0||age>=e.ttl){remove(k);return null;}byte[] r=e.wire.clone();r[0]=q[0];r[1]=q[1];for(int p:e.offsets)put32(r,p,Math.max(0,u32(r,p)-age));return r;}
-    public synchronized void put(byte[] q,byte[] r){if(!eligible(q)||!Dns.validResponse(q,r)||(r[2]&2)!=0||(r[3]&15)!=0||Dns.u16(r,6)==0||r.length>16384)return;
-        Dns.Question a=Dns.question(q);int p=a.end;if(p>r.length)return;
+    public synchronized byte[] get(byte[] q){return get(q,null);}
+    synchronized byte[] get(byte[] q,NetworkDiagnostics diagnostics){
+        if(eligibleQuestion(q)==null){record(diagnostics,NetworkDiagnostics.CacheResult.BYPASS);return null;}
+        Key k=new Key(q,false);Entry e=entries.get(k);
+        if(e==null){record(diagnostics,NetworkDiagnostics.CacheResult.ABSENT);return null;}
+        long elapsed=clock.getAsLong()-e.time;long age=elapsed/1000+(elapsed%1000==0?0:1);
+        if(elapsed<0||age>=e.ttl){remove(k);record(diagnostics,NetworkDiagnostics.CacheResult.EXPIRED);return null;}
+        byte[] r=e.wire.clone();r[0]=q[0];r[1]=q[1];for(int p:e.offsets)put32(r,p,Math.max(0,u32(r,p)-age));
+        record(diagnostics,NetworkDiagnostics.CacheResult.HIT);return r;
+    }
+    private void record(NetworkDiagnostics d,NetworkDiagnostics.CacheResult r){if(d!=null)d.cacheLookup(r,entries.size(),bytes);}
+    synchronized void reportOccupancy(NetworkDiagnostics d){if(d!=null)d.cacheOccupancy(entries.size(),bytes);}
+    public synchronized void put(byte[] q,byte[] r){Dns.Question a=eligibleQuestion(q);if(a==null||!Dns.validResponse(q,r,a)||(r[2]&2)!=0||(r[3]&15)!=0||Dns.u16(r,6)==0||r.length>16384)return;
+        int p=a.end;if(p>r.length)return;
         // Exact question bytes preserve case and prevent reuse of a different wire layout.
         for(int i=12;i<p;i++)if(q[i]!=r[i])return;
         int count=Dns.u16(r,6)+Dns.u16(r,8)+Dns.u16(r,10);if(count>512)return;

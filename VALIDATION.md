@@ -30,3 +30,6 @@ Nouvelle version : 134 984 assertions Java et 8 tests Python locaux réussis; be
 
 ## 1.5.3
 Base 1.5.2 : workflow 46999941632 entièrement réussi (release ignorée). Nouvelle version : 135 327 assertions Java et 8 tests Python locaux réussis; benchmark JVM de workers simulés, 24 contre 6 cycles cumulés sur 3,2 s. Les callbacks Android, le prélèvement mémoire masqué, Lint, JNI, le véritable tunnel TCP et les performances Android restent à valider. Publication interdite.
+
+### 1.5.4 — Mesures cache et résolution distante
+Après validation CI, exporter un rapport V2 après navigation réelle (même tunnel), noter l'occupation estimée, les quatre catégories de consultation, le nombre d'appels distants, leur latence P50/P95/P99 et les erreurs par canal. Comparer plusieurs sessions reproductibles, sans déduire une amélioration réseau d'un test synthétique. Le changement de réseau vide le cache; les compteurs restent cumulés dans le même tunnel. Maintenir les limites et la publication verrouillée. Comparer la mémoire au premier plan / écrans masqués avec la mesure volontaire de la 1.5.3.
