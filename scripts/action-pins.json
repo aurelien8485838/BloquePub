@@ -1,0 +1,32 @@
+{
+  "actions/checkout": {
+    "version": "v5",
+    "sha": "fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+    "runtime": "node24"
+  },
+  "actions/upload-artifact": {
+    "version": "v6",
+    "sha": "b7c566a772e6b6bfb58ed0dc250532a479d7789f",
+    "runtime": "node24"
+  },
+  "actions/download-artifact": {
+    "version": "v7",
+    "sha": "37930b1c2abaa49bbe596cd826c3c89aef350131",
+    "runtime": "node24"
+  },
+  "gradle/actions/setup-gradle": {
+    "version": "v5",
+    "sha": "0723195856401067f7a2779048b490ace7a47d7c",
+    "runtime": "node24"
+  },
+  "actions/setup-java": {
+    "version": "v5",
+    "sha": "b6effb05e454b25005698d916606bdc6ffcbf961",
+    "runtime": "node24"
+  },
+  "android-actions/setup-android": {
+    "version": "v4.0.3",
+    "sha": "138b5fb1cf087fdb4c5f3c621466fe304d0cf2e3",
+    "runtime": "node24"
+  }
+}

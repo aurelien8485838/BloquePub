@@ -70,3 +70,7 @@ Le centre de tests propose des campagnes passives de 30 min (intervalle cible 1 
 
 ### 1.6.0 — Sécurité DNS et HTTPS
 Contrôles structurels des réponses DNS, restrictions des URL HTTPS et contrôle Age. Voir [AUDIT-1.6.0.md](AUDIT-1.6.0.md).
+
+### 1.6.1 — sécurité de la chaîne de compilation
+
+Les actions CI sont épinglées par SHA complet (inventaire `scripts/action-pins.json`), le cache Gradle partagé est désactivé et le lockfile Rust versionné est utilisé directement. Un job indépendant `dependency-audit` contrôle les sources et lance RustSec sur le lockfile ; voir `AUDIT-1.6.1.md`. La publication reste verrouillée. Le scan RustSec doit être confirmé dans la CI ; les contrôles statiques ne prouvent pas l'absence de vulnérabilité.
