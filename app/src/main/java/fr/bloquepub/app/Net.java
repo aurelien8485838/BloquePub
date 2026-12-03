@@ -18,7 +18,18 @@ final class Net {
         try(InputStream s=in;ByteArrayOutputStream out=new ByteArrayOutputStream()){copy(s,out,max);return out.toByteArray();}
     }
     static void copy(InputStream in,OutputStream out,int max)throws IOException{
-        byte[] b=new byte[8192];int n,total=0;while((n=in.read(b))!=-1){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();if(n>max-total)throw new IOException("Limite de taille");total+=n;out.write(b,0,n);}
+        if(max<0)throw new IllegalArgumentException("Limite négative");
+        byte[] b=new byte[8192];int total=0;
+        while(true){
+            if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+            int n=in.read(b);
+            if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+            if(n==-1)return;
+            // A broken stream must not spin forever or bypass the byte budget.
+            if(n<=0||n>b.length)throw new IOException("Lecture sans progression ou invalide");
+            if(n>max-total)throw new IOException("Limite de taille");
+            total+=n;out.write(b,0,n);
+        }
     }
     static byte[] resolve(byte[] q)throws IOException{
         IOException last=null;byte[] dnsFailure=null;

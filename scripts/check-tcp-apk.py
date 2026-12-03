@@ -8,9 +8,13 @@ ABIS = {'arm64-v8a': (2, 183), 'armeabi-v7a': (1, 40), 'x86': (1, 3), 'x86_64': 
 
 def check(apk, ordinary=False):
     with zipfile.ZipFile(apk) as z:
+        names = z.namelist()
+        if len(names) != len(set(names)):
+            raise ValueError('Duplicate APK entries')
+        if any(n.startswith('/') or '\\' in n or '..' in n.split('/') for n in names):
+            raise ValueError('Unsafe APK entry path')
         if z.testzip() is not None:
             raise ValueError('Corrupt APK')
-        names = z.namelist()
         libs = [n for n in names if n.startswith('lib/') and n.endswith('.so')]
         if ordinary:
             if libs:

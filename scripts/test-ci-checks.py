@@ -45,4 +45,19 @@ class Checks(unittest.TestCase):
             p=pathlib.Path(d)/'app.apk';abis=dict(apk.ABIS);abis['arm64-v8a']=(2,62);self.make_apk(p,abis)
             with self.assertRaises(ValueError):apk.check(p)
 
+    def test_duplicate_non_native_entry(self):
+        import warnings
+        with tempfile.TemporaryDirectory() as d:
+            p=pathlib.Path(d)/'app.apk';self.make_apk(p,apk.ABIS)
+            with warnings.catch_warnings():
+                warnings.simplefilter('ignore', UserWarning)
+                with zipfile.ZipFile(p,'a') as z:z.writestr('classes.dex',b'different')
+            with self.assertRaisesRegex(ValueError,'Duplicate'):apk.check(p)
+    def test_unsafe_paths(self):
+        for name in ('../outside','assets/../../outside','/absolute','assets\\outside'):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as d:
+                p=pathlib.Path(d)/'app.apk';self.make_apk(p,apk.ABIS)
+                with zipfile.ZipFile(p,'a') as z:z.writestr(name,b'x')
+                with self.assertRaisesRegex(ValueError,'Unsafe'):apk.check(p)
+
 if __name__=='__main__':unittest.main(verbosity=2)

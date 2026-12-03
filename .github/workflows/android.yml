@@ -2,7 +2,7 @@ name: Android CI — Pépouze
 on:
   workflow_dispatch:
   push:
-    branches: [main, codex/preparation-1.6.2, codex/preparation-1.6.3, codex/validation-1.6.1]
+    branches: [main, codex/preparation-1.6.2, codex/preparation-1.6.3, codex/preparation-1.6.4, codex/validation-1.6.1]
     tags: ['v*']
   pull_request:
 permissions:
@@ -104,7 +104,7 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.14.8'
           cache-disabled: true
       - uses: android-actions/setup-android@138b5fb1cf087fdb4c5f3c621466fe304d0cf2e3 # v4.0.3
       - run: sdkmanager 'platforms;android-35' 'build-tools;34.0.0' 'build-tools;35.0.0'
@@ -125,8 +125,16 @@ jobs:
           done
           bash scripts/test.sh
           python3 scripts/test-ci-checks.py
+          python3 scripts/test-gradle-reports.py
           python3 scripts/test-android-privacy.py
           python3 scripts/check-branding.py
+          mkdir -p app/build/reports/security
+          gradle --version > app/build/reports/security/gradle-version.txt
+          gradle --no-daemon --console=plain buildEnvironment :app:buildEnvironment > app/build/reports/security/gradle-build-environment.txt
+          for cfg in debugRuntimeClasspath releaseRuntimeClasspath; do
+            gradle --no-daemon --console=plain :app:dependencies --configuration "$cfg" > "app/build/reports/security/$cfg.txt"
+          done
+          python3 scripts/check-gradle-reports.py app/build/reports/security
           gradle --no-daemon :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleRelease
           apk=app/build/outputs/apk/debug/app-debug.apk
           test -s "$apk"
@@ -146,7 +154,9 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: Pepouze-Lint
-          path: app/build/reports/lint-results*
+          path: |
+            app/build/reports/lint-results*
+            app/build/reports/security/
           if-no-files-found: warn
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
@@ -172,7 +182,7 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.14.8'
           cache-disabled: true
       - uses: android-actions/setup-android@138b5fb1cf087fdb4c5f3c621466fe304d0cf2e3 # v4.0.3
       - run: sdkmanager 'platforms;android-35' 'build-tools;34.0.0' 'build-tools;35.0.0'
