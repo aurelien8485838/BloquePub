@@ -34,6 +34,14 @@ class Checks(unittest.TestCase):
         with self.assertRaises(ValueError):elf.verify('LOAD 0x0 0x0 0x0 0x10 0x10 R 0x1000')
     def test_incongruent(self):
         with self.assertRaises(ValueError):elf.verify('LOAD 0x1000 0x0 0x0 0x10 0x10 R 0x4000')
+    def test_non_power_of_two_alignment(self):
+        with self.assertRaises(ValueError):
+            elf.verify('LOAD 0x0 0x0 0x0 0x10 0x10 R 0x6000')
+    def test_incongruent_declared_alignment(self):
+        with self.assertRaises(ValueError):
+            elf.verify('LOAD 0x4000 0x0 0x0 0x10 0x10 R 0x8000')
+    def test_larger_alignment(self):
+        self.assertEqual(elf.verify('LOAD 0x8000 0x10000 0x10000 0x10 0x10 R 0x8000'), 1)
     def test_no_load(self):
         with self.assertRaises(ValueError):elf.verify('DYNAMIC foo')
     def make_apk(self,p,abis):

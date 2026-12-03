@@ -10,7 +10,8 @@ def verify(text):
     for fields in loads:
         alignment = int(fields[-1], 0)
         offset, virtual = int(fields[1], 16), int(fields[2], 16)
-        if alignment < 16384 or offset % 16384 != virtual % 16384:
+        if (alignment < 16384 or alignment & (alignment - 1)
+                or offset % alignment != virtual % alignment):
             raise ValueError(f'Invalid LOAD alignment: {fields}')
     return len(loads)
 
