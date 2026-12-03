@@ -109,3 +109,6 @@ Préparation du rapport v2 hors UI, capture des champs et MemoryProbe au clic, g
 
 ## 1.9.6 — lot 6 local
 Profil DNS mixte ABBA, 40 millions de consultations mesurées, 1/4 threads avec/sans diagnostics : allocations -47.2 à -54.5%, temps agrégé médian moyen -13.1 à -24.5%. Nouveau test concurrent 120000 consultations et saturation/expiration réussi, suites historiques préservées. Aucun changement applicatif. Base ZIP lot5, distant non revérifié. A-006, Maven indépendant, CI et recette physique restent ouverts. Voir AUDIT-1.9.6.md.
+
+## 1.9.6 — lot 7 local
+Scanner hosts sans regex, 512 assertions différentielles supplémentaires, suites locales réussies. Benchmark coexistence deux index ABBA sur 198577 domaines synthétiques et 22 embarqués : allocations -57,7% vs lot6, -67,8% vs 1.9.5 ; mémoire vivante quasiment inchangée. Liste distante inaccessible (DNS), A-006 reste partiel. Référence distante confirmée cdec05872e63b84c646e225ceedd0f070be4d93c. Maven indépendant, contre-audit et CI/Android restent ouverts. Voir AUDIT-1.9.6.md.
