@@ -9,13 +9,11 @@ import android.view.*;
 import android.widget.*;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
-import android.content.res.ColorStateList;
 import java.text.DateFormat;
 import java.util.Date;
 
 public final class MainActivity extends Activity {
-    private TextView status,count,details,statusDetail;private ImageView logo,mascot;private Button toggle,install,diagnosticButton;private final Handler h=new Handler(Looper.getMainLooper());private boolean resumed;private long fastUntil;private long lastFilterTime=Long.MIN_VALUE;private String filterLabel;
+    private TextView status,count,details,statusDetail,sessionScope;private LinearLayout hero;private BrandUi.Section settings;private int heroBackground=-1,heroText=-1;private long lastBlocked=Long.MIN_VALUE;private String lastRefreshStatus,lastFilterStatus,lastApkStatus,lastError;private ImageView logo,mascot;private Button toggle,install,diagnosticButton;private final Handler h=new Handler(Looper.getMainLooper());private boolean resumed, checkingInstall;private long fastUntil;private long lastFilterTime=Long.MIN_VALUE;private String filterLabel;
     private final Runnable tick=new Runnable(){public void run(){if(!resumed)return;render();h.postDelayed(this,UiRefresh.interval(DnsVpn.active,DnsVpn.recovering||DnsVpn.tcpHealth.state()==TcpHealth.State.STARTING||SystemClock.elapsedRealtime()<fastUntil));}};
     private void refreshSoon(){fastUntil=SystemClock.elapsedRealtime()+5000;if(resumed){h.removeCallbacks(tick);h.post(tick);}}
     private static void setIfChanged(TextView v,CharSequence value){if(!android.text.TextUtils.equals(v.getText(),value))v.setText(value);}
@@ -23,55 +21,71 @@ public final class MainActivity extends Activity {
     private int dp(int x){return (int)(x*getResources().getDisplayMetrics().density+.5f);}
     private TextView text(String s,int size){
         TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(getColor(R.color.pepouze_onsurface));
-        t.setGravity(Gravity.CENTER);t.setPadding(0,dp(8),0,dp(8));return t;
+        t.setGravity(Gravity.CENTER);t.setPadding(0,dp(4),0,dp(4));return t;
     }
     private GradientDrawable rounded(int color,int radius){
         GradientDrawable d=new GradientDrawable();d.setColor(getColor(color));d.setCornerRadius(dp(radius));return d;
     }
     private LinearLayout card(LinearLayout parent,int color,int radius){
         LinearLayout c=new LinearLayout(this);c.setOrientation(LinearLayout.VERTICAL);c.setBackground(rounded(color,radius));
-        c.setPadding(dp(16),dp(16),dp(16),dp(16));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(16);parent.addView(c,lp);return c;
+        c.setPadding(dp(16),dp(16),dp(16),dp(16));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);parent.addView(c,lp);return c;
     }
     private void bold(TextView v){v.setTypeface(v.getTypeface(),Typeface.BOLD);}
     private Button button(LinearLayout l,String s,Runnable r){return button(l,s,r,0,false);}
     private Button button(LinearLayout l,String s,Runnable r,int icon,boolean primary){
-        Button b=new Button(this);b.setText(s);b.setTextSize(16);b.setAllCaps(false);b.setMinHeight(dp(48));
-        int foreground=getColor(primary?R.color.pepouze_onprimary:R.color.pepouze_onsurface);
-        b.setTextColor(foreground);b.setBackgroundTintList(null);b.setStateListAnimator(null);b.setBackground(new RippleDrawable(ColorStateList.valueOf((foreground&0x00ffffff)|0x20000000),
-            rounded(primary?R.color.pepouze_primary:R.color.pepouze_surface,primary?24:16),null));
-        b.setPadding(dp(16),dp(12),dp(16),dp(12));
-        if(icon!=0){b.setCompoundDrawablesRelativeWithIntrinsicBounds(icon,0,0,0);b.setCompoundDrawablePadding(dp(12));}
-        b.setOnClickListener(v->r.run());LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(8);l.addView(b,lp);return b;
+        return BrandUi.button(l,s,r,icon,primary);
     }
     @Override public void onCreate(Bundle b){super.onCreate(b);if(Build.VERSION.SDK_INT>=33)setRecentsScreenshotEnabled(false);Notifications.channels(this);RefreshJob.schedule(this);Context app=getApplicationContext();new Thread(()->Updates.cleanup(app)).start();
-        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(getColor(R.color.pepouze_background));
-        LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(dp(24),dp(24),dp(24),dp(24));scroll.addView(l);setContentView(scroll);
+        ScrollView scroll=new ScrollView(this);LinearLayout l=BrandUi.content(scroll);setContentView(scroll);
         logo=new ImageView(this);logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
         logo.setContentDescription(getString(R.string.app_name));
-        LinearLayout.LayoutParams logoParams=new LinearLayout.LayoutParams(-1,dp(64));logoParams.bottomMargin=dp(8);l.addView(logo,logoParams);
+        LinearLayout.LayoutParams logoParams=new LinearLayout.LayoutParams(-1,dp(44));logoParams.bottomMargin=dp(4);l.addView(logo,logoParams);
         TextView slogan=text(getString(R.string.brand_slogan),16);slogan.setTextColor(getColor(R.color.pepouze_onsurfacevariant));l.addView(slogan);
-        l.addView(text(getString(R.string.brand_description),14));
-        LinearLayout hero=card(l,R.color.pepouze_primarycontainer,24);
+        hero=card(l,R.color.pepouze_surface,24);
         mascot=new ImageView(this);mascot.setScaleType(ImageView.ScaleType.FIT_CENTER);mascot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(96),dp(96));mp.gravity=Gravity.CENTER_HORIZONTAL;hero.addView(mascot,mp);
-        status=text("",24);bold(status);status.setTextColor(getColor(R.color.pepouze_onprimarycontainer));hero.addView(status);
-        statusDetail=text("",16);statusDetail.setTextColor(getColor(R.color.pepouze_onprimarycontainer));hero.addView(statusDetail);
+        LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(64),dp(64));mp.gravity=Gravity.CENTER_HORIZONTAL;hero.addView(mascot,mp);
+        status=text("",24);bold(status);status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);status.setTextColor(getColor(R.color.pepouze_onsurface));hero.addView(status);
+        statusDetail=text("",16);statusDetail.setTextColor(getColor(R.color.pepouze_onsurface));hero.addView(statusDetail);
         toggle=button(hero,getString(R.string.enable_protection),()->{if(DnsVpn.active||DnsVpn.recovering){stopService(new Intent(this,DnsVpn.class));}else{Intent i=android.net.VpnService.prepare(this);if(i!=null)startActivityForResult(i,10);else startVpn();}refreshSoon();},0,true);
-        LinearLayout stats=card(l,R.color.pepouze_surface,24);count=text("",20);bold(count);stats.addView(count);details=text("",14);details.setTextColor(getColor(R.color.pepouze_onsurfacevariant));stats.addView(details);
-        TextView heading=text(getString(R.string.brand_settings),24);bold(heading);l.addView(heading);
-        button(l,"Actualiser les filtres et vérifier l’APK",()->{RefreshJob.manual(this);refreshSoon();},R.drawable.ic_pepouze_filter,false);
-        install=button(l,"Installer la mise à jour",this::installUpdate,R.drawable.ic_pepouze_bell,false);
-        button(l,"Exceptions de domaines",this::exceptions,R.drawable.ic_pepouze_shield,false);
-        button(l,"Applications à exclure",this::appExceptions,R.drawable.ic_pepouze_apps,false);
-        button(l,"Paramètres VPN Android",()->startActivity(new Intent(Settings.ACTION_VPN_SETTINGS)),R.drawable.ic_pepouze_settings,false);
-        diagnosticButton=button(l,"Diagnostic réseau (local)",this::diagnostic,R.drawable.ic_pepouze_activity,false);
-        button(l,"Centre de tests complet",()->startActivity(new Intent(this,TestCenterActivity.class)),R.drawable.ic_pepouze_activity,false);
-        TextView limits=text(getString(R.string.brand_limits),14);limits.setTextColor(getColor(R.color.pepouze_onsurfacevariant));l.addView(limits);
+        BrandUi.heading(l,R.string.ui_activity);
+        LinearLayout stats=card(l,R.color.pepouze_surface,16);
+        TextView countLabel=text(getString(R.string.ui_blocked_label),16);stats.addView(countLabel);
+        count=text("",32);bold(count);stats.addView(count);
+        sessionScope=text("",14);sessionScope.setTextColor(getColor(R.color.pepouze_onsurfacevariant));stats.addView(sessionScope);
+        // A pending update must stay discoverable without opening the optional settings.
+        install=button(l,getString(R.string.ui_install),this::installUpdate,0,false);
+        install.setVisibility(View.GONE);
+        settings=new BrandUi.Section(l,R.string.ui_settings,R.drawable.ic_pepouze_settings);
+        LinearLayout options=settings.body;
+        BrandUi.heading(options,R.string.ui_updates);
+        button(options,getString(R.string.ui_refresh),()->{RefreshJob.manual(this);refreshSoon();},R.drawable.ic_pepouze_filter,false);
+        details=text("",14);details.setGravity(Gravity.START);details.setTextColor(getColor(R.color.pepouze_onsurfacevariant));options.addView(details);
+        BrandUi.heading(options,R.string.ui_filter_settings);
+        button(options,getString(R.string.ui_domains),this::exceptions,R.drawable.ic_pepouze_shield,false);
+        button(options,getString(R.string.ui_apps),this::appExceptions,R.drawable.ic_pepouze_apps,false);
+        TextView exclusionHelp=text(getString(R.string.ui_exclusions_help),14);exclusionHelp.setGravity(Gravity.START);options.addView(exclusionHelp);
+        button(options,getString(R.string.ui_android_vpn),()->startActivity(new Intent(Settings.ACTION_VPN_SETTINGS)),R.drawable.ic_pepouze_settings,false);
+        button(options,getString(R.string.ui_notifications),()->startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName())),R.drawable.ic_pepouze_bell,false);
+        BrandUi.heading(options,R.string.ui_diagnostics);
+        diagnosticButton=button(options,getString(R.string.ui_diagnostic),this::diagnostic,R.drawable.ic_pepouze_activity,false);
+        button(options,getString(R.string.ui_test_center),()->startActivity(new Intent(this,TestCenterActivity.class)),0,false);
+        BrandUi.heading(options,R.string.ui_limits);
+        TextView about=text(getString(R.string.brand_description),16);about.setGravity(Gravity.START);options.addView(about);
+        TextView limits=text(getString(R.string.brand_limits),14);limits.setGravity(Gravity.START);limits.setTextColor(getColor(R.color.pepouze_onsurfacevariant));options.addView(limits);
+        if(b!=null)settings.setExpanded(b.getBoolean("settings_open"));
+        l.addView(text(getString(R.string.ui_short_limits),14));
         l.addView(text(getString(R.string.brand_version,BuildConfig.VERSION_NAME),12));
-        if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},11);
         if(!getSharedPreferences("bp",0).getBoolean("initial_refresh",false)&&RefreshJob.manual(this)){getSharedPreferences("bp",0).edit().putBoolean("initial_refresh",true).apply();}
     }
-    private void startVpn(){try{startForegroundService(new Intent(this,DnsVpn.class));refreshSoon();}catch(Exception e){Toast.makeText(this,"Démarrage impossible",Toast.LENGTH_LONG).show();}}
+    @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putBoolean("settings_open",settings.isExpanded());}
+    private void startVpn(){try{startForegroundService(new Intent(this,DnsVpn.class));refreshSoon();}catch(Exception e){Toast.makeText(this,"Démarrage impossible",Toast.LENGTH_LONG).show();return;}maybeAskNotifications();}
+    private void maybeAskNotifications(){
+        SharedPreferences prefs=getSharedPreferences("bp",0);
+        if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=PackageManager.PERMISSION_GRANTED&&!prefs.getBoolean("notifications_prompted",false)){
+            prefs.edit().putBoolean("notifications_prompted",true).apply();
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},11);
+        }
+    }
     @Override protected void onActivityResult(int r,int c,Intent d){super.onActivityResult(r,c,d);if(r==10&&c==RESULT_OK)startVpn();}
     @Override protected void onStart(){super.onStart();logo.setImageResource(R.drawable.pepouze_logo);render();}
     @Override protected void onResume(){super.onResume();resumed=true;refreshSoon();}
@@ -82,22 +96,42 @@ public final class MainActivity extends Activity {
         android.content.SharedPreferences prefs=getSharedPreferences("bp",0);
         long t=prefs.getLong("filters",0);String error=prefs.getString("vpn_error","");
         TcpHealth.State tcp=DnsVpn.tcpHealth.state();
-        boolean degraded=active&&tcp==TcpHealth.State.DEGRADED;
-        boolean starting=active&&tcp==TcpHealth.State.STARTING;
-        boolean incident=!active&&!recovering&&!error.isEmpty();
-        setIfChanged(status,degraded?R.string.tcp_degraded:starting?R.string.tcp_starting:active?R.string.protection_active:recovering?R.string.protection_reconnecting:incident?R.string.error_title:R.string.protection_inactive);
-        setIfChanged(statusDetail,degraded?R.string.tcp_degraded_detail:starting?R.string.tcp_starting:active?R.string.brand_active_detail:recovering?R.string.brand_reconnecting_detail:incident?R.string.brand_error_detail:R.string.brand_pause_detail);
-        int mascotId=degraded?R.drawable.pepouze_error:starting?R.drawable.pepouze_pause:active?R.drawable.pepouze_happy:incident?R.drawable.pepouze_error:R.drawable.pepouze_pause;
+        HomeUiState state=HomeUiState.resolve(active,recovering,tcp,!error.isEmpty());
+        // Mint is reserved for a READY tunnel; labels and mascots also identify each state.
+        boolean full=state.full();
+        int bg=full?R.color.pepouze_primarycontainer:R.color.pepouze_surface;
+        int fg=state.warning()?R.color.pepouze_error:full?R.color.pepouze_onprimarycontainer:R.color.pepouze_onsurface;
+        if(heroBackground!=bg){hero.setBackground(rounded(bg,24));heroBackground=bg;}
+        if(heroText!=fg){status.setTextColor(getColor(fg));statusDetail.setTextColor(getColor(full?R.color.pepouze_onprimarycontainer:R.color.pepouze_onsurface));heroText=fg;}
+        int title,description,mascotId;
+        switch(state){
+            case ACTIVE: title=R.string.protection_active;description=R.string.brand_active_detail;mascotId=R.drawable.pepouze_happy;break;
+            case DEGRADED: title=R.string.tcp_degraded;description=R.string.tcp_degraded_detail;mascotId=R.drawable.pepouze_error;break;
+            case INCIDENT: title=R.string.error_title;description=R.string.brand_error_detail;mascotId=R.drawable.pepouze_error;break;
+            case STARTING: title=R.string.tcp_starting;description=R.string.ui_starting_detail;mascotId=R.drawable.pepouze_pause;break;
+            case RECONNECTING: title=R.string.protection_reconnecting;description=R.string.brand_reconnecting_detail;mascotId=R.drawable.pepouze_pause;break;
+            case TRANSITION: title=R.string.ui_transition;description=R.string.ui_transition_detail;mascotId=R.drawable.pepouze_pause;break;
+            default: title=R.string.protection_inactive;description=R.string.brand_pause_detail;mascotId=R.drawable.pepouze_pause;break;
+        }
+        setIfChanged(status,title);setIfChanged(statusDetail,description);
         if(!Integer.valueOf(mascotId).equals(mascot.getTag())){mascot.setImageResource(mascotId);mascot.setTag(mascotId);}
-        setIfChanged(toggle,active||recovering?R.string.pause_protection:incident?R.string.retry:R.string.enable_protection);
-        setIfChanged(count,getString(R.string.blocked_count,DnsVpn.diagnostics.blocked()));
-        if(t!=lastFilterTime){lastFilterTime=t;filterLabel=t==0?getString(R.string.filters_initial):getString(R.string.filters_date,DateFormat.getDateTimeInstance().format(new Date(t)));}
-        String refresh=getString(R.string.refresh_report,prefs.getString("refresh_status",""),prefs.getString("filter_status",""),
-            prefs.getString("apk_status",""));
-        setIfChanged(details,getString(R.string.details_format,filterLabel,refresh,
-            getString(R.string.auto_updates),
-            error.isEmpty()?"":getString(R.string.details_error_suffix,getString(R.string.vpn_error,error))));
+        setIfChanged(toggle,active||recovering?R.string.pause_protection:state==HomeUiState.INCIDENT?R.string.retry:R.string.enable_protection);
+        long blocked=DnsVpn.diagnostics.blocked();
+        if(blocked!=lastBlocked){setIfChanged(count,getString(R.string.ui_count_value,blocked));lastBlocked=blocked;}
+        setIfChanged(sessionScope,active?R.string.ui_current_tunnel:R.string.ui_last_tunnel);
+        String refresh=prefs.getString("refresh_status",""),filter=prefs.getString("filter_status",""),apkStatus=prefs.getString("apk_status","");
+        boolean dateChanged=t!=lastFilterTime;
+        if(dateChanged){lastFilterTime=t;filterLabel=t==0?getString(R.string.filters_initial):getString(R.string.filters_date,DateFormat.getDateTimeInstance().format(new Date(t)));}
+        if(dateChanged||!java.util.Objects.equals(lastRefreshStatus,refresh)||!java.util.Objects.equals(lastFilterStatus,filter)||!java.util.Objects.equals(lastApkStatus,apkStatus)||!java.util.Objects.equals(lastError,error)){
+            java.util.ArrayList<String> lines=new java.util.ArrayList<>();lines.add(filterLabel);
+            for(String value:new String[]{refresh,filter,apkStatus})if(!value.isEmpty())lines.add(value);
+            lines.add(getString(R.string.auto_updates));
+            if(!error.isEmpty())lines.add(getString(R.string.vpn_error,error));
+            setIfChanged(details,android.text.TextUtils.join("\n",lines));
+            lastRefreshStatus=refresh;lastFilterStatus=filter;lastApkStatus=apkStatus;lastError=error;
+        }
         int visibility=Updates.apk(this).exists()?View.VISIBLE:View.GONE;if(install.getVisibility()!=visibility)install.setVisibility(visibility);
+        install.setEnabled(!checkingInstall);setIfChanged(install,checkingInstall?R.string.ui_install_checking:R.string.ui_install);
     }
     private void diagnostic(){
         NetworkDiagnostics.Snapshot snap=DnsVpn.diagnostics.snapshot();TcpHealth.State tcp=DnsVpn.tcpHealth.state();diagnosticButton.setEnabled(false);
@@ -123,7 +157,23 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle(R.string.brand_diagnostic_title).setMessage(report).setPositiveButton("Fermer",null)
             .setNeutralButton("Copier",(d,w)->{PrivacyUi.copySensitive(this,getString(R.string.brand_diagnostic_clip),report);}).show();
     }
-    private void exceptions(){EditText e=new EditText(this);PrivacyUi.privateInput(e);e.setHint("exemple.fr, autre.fr");e.setText(getSharedPreferences("bp",0).getString("exceptions",""));new AlertDialog.Builder(this).setTitle("Domaines à autoriser").setView(e).setNegativeButton("Annuler",null).setPositiveButton("Enregistrer",(d,w)->{getSharedPreferences("bp",0).edit().putString("exceptions",e.getText().toString()).apply();new Thread(()->{try{Rules.load(this);}catch(Exception ignored){}}).start();}).show();}
+    private void exceptions(){
+        LinearLayout fields=new LinearLayout(this);fields.setOrientation(LinearLayout.VERTICAL);fields.setPadding(dp(24),dp(8),dp(24),dp(8));
+        TextView label=new TextView(this);label.setText(R.string.ui_domain_help);label.setTextSize(16);fields.addView(label);
+        EditText e=new EditText(this);e.setId(View.generateViewId());label.setLabelFor(e.getId());e.setTextSize(16);e.setMinHeight(dp(48));
+        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        e.setMaxLines(6);PrivacyUi.privateInput(e);e.setHint(R.string.ui_domain_hint);e.setText(getSharedPreferences("bp",0).getString("exceptions",""));fields.addView(e);
+        ScrollView scroll=new ScrollView(this);scroll.addView(fields);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(R.string.ui_domains).setView(scroll).setNegativeButton("Annuler",null).setPositiveButton("Enregistrer",null).create();
+        dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String raw=e.getText().toString();
+            for(String token:raw.split("[\\s,;]+"))if(!token.isEmpty()&&RuleParser.domain(token)==null){e.setError(getString(R.string.ui_domain_invalid));e.requestFocus();return;}
+            Context app=getApplicationContext();app.getSharedPreferences("bp",0).edit().putString("exceptions",raw).apply();dialog.dismiss();
+            new Thread(()->{boolean success;try{Rules.load(app);success=true;}catch(Exception ignored){success=false;}
+                final boolean applied=success;runOnUiThread(()->{if(resumed&&!isFinishing()&&!isDestroyed())Toast.makeText(this,applied?R.string.ui_exceptions_saved:R.string.ui_exceptions_pending,Toast.LENGTH_LONG).show();});},"bp-exceptions").start();
+        });
+    }
     private void appExceptions(){
         java.util.TreeMap<String,String> apps=new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         Intent launcher=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
@@ -136,5 +186,5 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Applications sans filtrage").setMultiChoiceItems(labels,checked,(d,i,on)->{if(on)chosen.add(pkgs[i]);else chosen.remove(pkgs[i]);})
             .setNegativeButton("Annuler",null).setPositiveButton("Appliquer",(d,w)->{getSharedPreferences("bp",0).edit().putStringSet("excluded_apps",chosen).apply();if(DnsVpn.active)startForegroundService(new Intent(this,DnsVpn.class).setAction(DnsVpn.RELOAD));}).show();
     }
-    private void installUpdate(){new Thread(()->{boolean ok=Updates.ready(this);runOnUiThread(()->{if(!ok){Toast.makeText(this,"APK invalide ou ancien",Toast.LENGTH_LONG).show();return;}if(!getPackageManager().canRequestPackageInstalls()){startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));Toast.makeText(this,"Autorise cette source, puis réessaie",Toast.LENGTH_LONG).show();return;}try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(ApkProvider.URI,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}catch(Exception e){Toast.makeText(this,"Installateur indisponible",Toast.LENGTH_LONG).show();}});}).start();}
+    private void installUpdate(){if(checkingInstall)return;checkingInstall=true;install.setEnabled(false);setIfChanged(install,R.string.ui_install_checking);new Thread(()->{boolean ok=Updates.ready(this);runOnUiThread(()->{checkingInstall=false;if(isFinishing()||isDestroyed())return;install.setEnabled(true);setIfChanged(install,R.string.ui_install);if(!resumed)return;if(!ok){Toast.makeText(this,"APK invalide ou ancien",Toast.LENGTH_LONG).show();return;}if(!getPackageManager().canRequestPackageInstalls()){startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));Toast.makeText(this,getString(R.string.ui_install_authorize),Toast.LENGTH_LONG).show();return;}try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(ApkProvider.URI,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}catch(Exception e){Toast.makeText(this,"Installateur indisponible",Toast.LENGTH_LONG).show();}});}).start();}
 }

@@ -49,6 +49,8 @@ final class EnduranceProbe {
     }
     synchronized void stop(){if(!busy||log==null||!log.running()||stop)return;stop=true;if(pending!=null)pending.cancel(false);executor.execute(()->sample(serial));}
     synchronized void clear(){if(busy)return;busy=true;loaded=true;new Thread(()->{String error="";try{checkpoint.delete();}catch(RuntimeException e){error="Effacement local indisponible.";}synchronized(this){log=null;previous="";diskStatus=error;busy=false;}},"bp-endurance-clear").start();}
+    synchronized boolean isBusy(){return busy;}
+    synchronized boolean hasReport(){return log!=null||!previous.isEmpty();}
     synchronized String status(){return (log==null?(busy?"Opération locale en cours.":previous.isEmpty()?"Aucune campagne enregistrée.":"Rapport précédent disponible."):(log.running()?(stop?"Arrêt demandé.":"Campagne en cours."):"Campagne terminée ou arrêtée.")+" Échantillons : "+log.count())+(diskStatus.isEmpty()?"":" "+diskStatus);}
     synchronized String report(){return (log!=null?log.report():previous.isEmpty()?"ENDURANCE LOCALE v1\nAucune campagne enregistrée.\n":previous)+(diskStatus.isEmpty()?"":"\n"+diskStatus+"\n");}
     private void sample(long token){

@@ -1,0 +1,26 @@
+package fr.bloquepub.app;
+
+public final class HomeUiStateTest {
+    private static int checks;
+    private static void check(boolean value) {
+        if (!value) throw new AssertionError("Home presentation assertion " + (checks + 1));
+        checks++;
+    }
+    public static void main(String[] args) {
+        for (boolean active : new boolean[]{false,true})
+            for (boolean recovering : new boolean[]{false,true})
+                for (boolean error : new boolean[]{false,true})
+                    for (TcpHealth.State health : TcpHealth.State.values()) {
+                        HomeUiState ui=HomeUiState.resolve(active,recovering,health,error);
+                        check(ui.full() == (active && !recovering && health==TcpHealth.State.READY));
+                        check(ui.warning() == (!recovering && ((!active && error) || (active && health==TcpHealth.State.DEGRADED))));
+                        if (recovering) check(ui==HomeUiState.RECONNECTING);
+                        else if (!active) check(ui==(error?HomeUiState.INCIDENT:HomeUiState.PAUSED));
+                        else if (health==TcpHealth.State.READY) check(ui==HomeUiState.ACTIVE);
+                        else if (health==TcpHealth.State.STARTING) check(ui==HomeUiState.STARTING);
+                        else if (health==TcpHealth.State.DEGRADED) check(ui==HomeUiState.DEGRADED);
+                        else check(ui==HomeUiState.TRANSITION);
+                    }
+        System.out.println("Home UI state: "+checks+" assertions OK; all 32 combinations");
+    }
+}

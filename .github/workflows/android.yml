@@ -2,7 +2,7 @@ name: Android CI — Pépouze
 on:
   workflow_dispatch:
   push:
-    branches: [main, codex/preparation-1.6.2, codex/preparation-1.6.3, codex/preparation-1.6.4, codex/preparation-1.7.0, codex/validation-1.6.1]
+    branches: [main, codex/preparation-1.6.2, codex/preparation-1.6.3, codex/preparation-1.6.4, codex/preparation-1.7.0, codex/preparation-1.8.0, codex/validation-1.6.1]
     tags: ['v*']
   pull_request:
 permissions:
@@ -127,6 +127,7 @@ jobs:
           python3 scripts/test-ci-checks.py
           python3 scripts/test-gradle-reports.py
           python3 scripts/test-android-privacy.py
+          python3 scripts/test-ui-policy.py
           python3 scripts/check-branding.py
           mkdir -p app/build/reports/security
           gradle --version > app/build/reports/security/gradle-version.txt
