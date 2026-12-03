@@ -43,3 +43,5 @@ Lot 3 : optimisation hits DNS, tests et benchmark JVM réussis. Mesurer trafic m
 Lot 4 : cadence TCP inactive adaptative, traitement vide supprimé, tests hôte IPv4/IPv6 réussis ; mesurer CPU/veille et retransmissions sur Android. A-019 rapports/UI, A-006, profil DNS mixte et Maven restent ouverts. Publication verrouillée.
 
 Lot 5 : préparation asynchrone des rapports (A-019 partiel), contrôles statiques et historiques réussis ; mesurer latences UI, vérifier rotation/pause et exports Android. Poursuivre profil DNS mixte, A-006 et Maven indépendant avant consolidation ; ne pas publier.
+
+Lot 6 : profil mixte DNS et concurrence JVM validés, sans changement moteur ; latences individuelles, trafic réseau réel et ART restent à mesurer. Poursuivre A-006 coexistence et pic mémoire puis Maven indépendant et consolidation. Publication verrouillée.

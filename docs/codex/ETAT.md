@@ -106,3 +106,6 @@ Backoff TCP 1→5 s après trois cycles calmes, réveil sur file et cadence acti
 
 ## 1.9.6 — lot 5 local
 Préparation du rapport v2 hors UI, capture des champs et MemoryProbe au clic, garde globale et rejet des actions obsolètes à la pause. 137 tests Python, suites Java historiques, syntaxe Java, branding et supply-chain réussis ; aucune mesure de fluidité Android. Distant de référence confirmé cdec05872e63b84c646e225ceedd0f070be4d93c. Prochain : profil mixte DNS, coexistence index et Maven indépendant ; recette physique, CI et contre-audit requis. Voir AUDIT-1.9.6.md. Publication verrouillée.
+
+## 1.9.6 — lot 6 local
+Profil DNS mixte ABBA, 40 millions de consultations mesurées, 1/4 threads avec/sans diagnostics : allocations -47.2 à -54.5%, temps agrégé médian moyen -13.1 à -24.5%. Nouveau test concurrent 120000 consultations et saturation/expiration réussi, suites historiques préservées. Aucun changement applicatif. Base ZIP lot5, distant non revérifié. A-006, Maven indépendant, CI et recette physique restent ouverts. Voir AUDIT-1.9.6.md.
