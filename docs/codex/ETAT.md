@@ -69,3 +69,7 @@
 ## Candidate expérimentale 1.9.2/31
 
 Base distante 1.9.1 `949a1a7d34f750f1da9024531abe1e29a52b30b7` vérifiée, CI 47113141832 échouée sur Maven (12 composants / 48 avis). Consolidation des lots 1–5 et 18 versions de classpath épinglées ; 351187 assertions Java, 110 tests Python locaux. CI de la candidate et scan OSV réel attendus. Licences, revue restante et essais physiques ouverts. Pas de RC, pas de publication, voir AUDIT-1.9.2.md.
+
+## Lot 6 — suite locale (version 1.9.2/31 inchangée)
+
+HEAD distant de préparation confirmé : `512628f566b921c8d9269d46f1210aef203d63a8`, CI historique 47147196302 réussie. Correctifs locaux non poussés : alignement ELF (sous-lot précédent) puis script Windows limité à Debug ; régression statique intégrée aux tests de chaîne de compilation. 114 tests Python et suite Java hôte réussis ; contrôles statiques branding et supply-chain réussis. Pas de PowerShell, Gradle/SDK/NDK ni nouvelle CI exécutés. Aucun APK produit, pas de test physique. La divergence historique du PDF V2 demeure. Voir AUDIT-1.9.2-LOT6B.md. Lot 6 non clos ; intégrité cryptographique Maven, licences et autres risques ouverts.

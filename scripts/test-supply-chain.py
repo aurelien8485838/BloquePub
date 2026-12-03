@@ -31,4 +31,14 @@ class Policy(unittest.TestCase):
     def test_extra_local(self):
         self.lock['package'].append({'name':'other'})
         with self.assertRaises(ValueError): m.check_lock(self.lock)
+class WindowsBuildPolicy(unittest.TestCase):
+    def test_debug_only(self):
+        # Static regression for the supported Windows build entry point.
+        text = (p.parent / 'build-windows.ps1').read_text(encoding='utf-8')
+        commands = [line.strip() for line in text.splitlines() if '& gradle ' in line.lower()]
+        self.assertEqual(commands, ['$gradleVersion = & gradle --version',
+                                    '& gradle --no-daemon :app:lintDebug :app:assembleDebug'])
+        self.assertNotIn('BP_KEYSTORE', text)
+        self.assertNotIn('Copy-Item', text)
+
 if __name__=='__main__': unittest.main(verbosity=2)

@@ -14,8 +14,3 @@ $gradleVersion
 & gradle --no-daemon :app:lintDebug :app:assembleDebug
 if ($LASTEXITCODE -ne 0) { throw 'Compilation échouée.' }
 Write-Host 'APK de test : app/build/outputs/apk/debug/app-debug.apk (ne pas diffuser comme version officielle).'
-if ($env:BP_KEYSTORE) {
-  & gradle --no-daemon :app:assembleRelease
-  if ($LASTEXITCODE -ne 0) { throw 'Compilation release échouée.' }
-  Copy-Item app/build/outputs/apk/release/app-release.apk BloquePub.apk -Force
-}
