@@ -99,7 +99,28 @@ class PrivacyPolicy(unittest.TestCase):
     def test_provider_read_only_source_contract(self):
         s=(JAVA/'ApkProvider.java').read_text()
         self.assertIn('!URI.equals(u)||!"r".equals(mode)',s)
-        self.assertIn('ParcelFileDescriptor.MODE_READ_ONLY',s)
+        self.assertIn('Updates.openVerified(getContext())',s)
+        self.assertIn('ParcelFileDescriptor.MODE_READ_ONLY',(JAVA/'Updates.java').read_text())
         self.assertEqual(s.count('throw new UnsupportedOperationException()'),3)
+
+    def test_update_metadata_and_cache_contract(self):
+        s=(JAVA/'Updates.java').read_text()
+        for marker in ('if (asset != null) throw new IOException', 'string(asset, "digest")',
+                       'string(asset, "browser_download_url")', 'integer(asset, "size")',
+                       'r.same(saved(c)) && valid(c, apk(c), r)', 'Net.copy(in, out, r.size)'):
+            self.assertIn(marker,s)
+        self.assertNotIn('BloquePub.apk.sha256',s)
+    def test_update_promotion_contract(self):
+        s=(JAVA/'Updates.java').read_text()
+        self.assertLess(s.index('if (!UpdatePolicy.matches(f, r))'),s.index('pm.getPackageArchiveInfo'))
+        self.assertLess(s.index('if (!valid(c, tmp, r))'),s.index('tmp.renameTo(apk(c))'))
+        self.assertLess(s.index('tmp.renameTo(apk(c))'),s.index('proof.renameTo(receipt(c))'))
+        self.assertIn('finally { tmp.delete(); proof.delete(); }',s)
+    def test_update_rechecked_at_handoff(self):
+        s=(JAVA/'Updates.java').read_text()
+        handoff=s.split('ParcelFileDescriptor openVerified',1)[1].split('private static void remove',1)[0]
+        self.assertIn('!ready(c)',handoff)
+        self.assertIn('return ParcelFileDescriptor.open',handoff)
+        self.assertIn('Updates.ready(this)',(JAVA/'MainActivity.java').read_text())
 
 if __name__ == '__main__': unittest.main(verbosity=2)

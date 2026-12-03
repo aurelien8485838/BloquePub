@@ -1,56 +1,139 @@
 package fr.bloquepub.app;
+
 import android.content.*;
 import android.content.pm.*;
 import android.os.Build;
+import android.os.ParcelFileDescriptor;
 import org.json.*;
 import java.io.*;
-import java.security.MessageDigest;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
+import javax.net.ssl.HttpsURLConnection;
 
 final class Updates {
-    static final String BASE="https://github.com/aurelien8485838/BloquePub/releases/download/";
-    static final String API="https://api.github.com/repos/aurelien8485838/BloquePub/releases/latest";
-    static File apk(Context c){return new File(c.getFilesDir(),"update.apk");}
-    static long version(PackageInfo p){return Build.VERSION.SDK_INT>=28?p.getLongVersionCode():p.versionCode;}
-    static Set<String> signatures(PackageInfo p){Set<String> s=new HashSet<>();Signature[] a=Build.VERSION.SDK_INT>=28?(p.signingInfo==null?null:p.signingInfo.getApkContentsSigners()):p.signatures;if(a!=null)for(Signature x:a)s.add(x.toCharsString());return s;}
-    static boolean valid(Context c,File f){try{
-        int flags=Build.VERSION.SDK_INT>=28?PackageManager.GET_SIGNING_CERTIFICATES:PackageManager.GET_SIGNATURES;
-        PackageManager pm=c.getPackageManager();PackageInfo current=pm.getPackageInfo(c.getPackageName(),flags), next=pm.getPackageArchiveInfo(f.getPath(),flags);
-        return next!=null&&c.getPackageName().equals(next.packageName)&&version(next)>version(current)&&!signatures(current).isEmpty()&&signatures(current).equals(signatures(next));
-    }catch(Exception e){return false;}}
-    static synchronized void cleanup(Context c){
-        // Same monitor as check(): never remove a download while it is being written.
-        new File(c.getFilesDir(),"update.part.apk").delete();
-        File f=apk(c);if(f.exists()&&!valid(c,f)&&f.delete())c.revokeUriPermission(ApkProvider.URI,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+    static final String API = "https://api.github.com/repos/aurelien8485838/BloquePub/releases/latest";
+    private static final Object DOWNLOAD = new Object();
+    static File apk(Context c) { return new File(c.getFilesDir(), "update.apk"); }
+    private static File receipt(Context c) { return new File(c.getFilesDir(), "update.receipt"); }
+    private static File partial(Context c) { return new File(c.getFilesDir(), "update.part.apk"); }
+    private static File partialReceipt(Context c) { return new File(c.getFilesDir(), "update.receipt.part"); }
+    static long version(PackageInfo p) { return Build.VERSION.SDK_INT >= 28 ? p.getLongVersionCode() : p.versionCode; }
+    static Set<String> signatures(PackageInfo p) {
+        Set<String> s = new HashSet<>();
+        Signature[] a = Build.VERSION.SDK_INT >= 28 ? (p.signingInfo == null ? null : p.signingInfo.getApkContentsSigners()) : p.signatures;
+        if (a != null) for (Signature x : a) s.add(x.toCharsString());
+        return s;
     }
-    static synchronized String check(Context c)throws Exception{
-        javax.net.ssl.HttpsURLConnection con;
-        try{con=Net.get(API,false);}catch(Net.HttpStatusException e){if(e.status==404)return "Aucune publication accessible";throw e;}
-        JSONObject json;try{json=new JSONObject(new String(Net.read(con.getInputStream(),1024*1024),"UTF-8"));}finally{con.disconnect();}
-        String tag=json.getString("tag_name");if(!tag.matches("v[0-9]+\\.[0-9]+\\.[0-9]+")||json.optBoolean("prerelease")||json.optBoolean("draft"))return "Publication non éligible";
-        String installed=c.getPackageManager().getPackageInfo(c.getPackageName(),0).versionName;
-        if(!newer(tag.substring(1),installed))return "Aucune version plus récente";
-        JSONArray assets=json.getJSONArray("assets");String digest=null;boolean found=false;
-        for(int i=0;i<assets.length();i++){JSONObject a=assets.getJSONObject(i);if(a.getString("name").equals("BloquePub.apk")){found=true;digest=a.optString("digest","");}}
-        if(!found)return "APK officiel absent";
-        File f=apk(c);if(valid(c,f)&&tag.substring(1).equals(archiveVersion(c,f))){Notifications.update(c);return "Mise à jour vérifiée, prête à installer";}
-        if(digest==null||!digest.matches("sha256:[0-9a-fA-F]{64}")){
-            con=Net.get(BASE+tag+"/BloquePub.apk.sha256",true);
-            try{String checksum=new String(Net.read(con.getInputStream(),1024),java.nio.charset.StandardCharsets.US_ASCII).trim();
-                if(!checksum.matches("[0-9a-fA-F]{64}\\s+\\*?BloquePub\\.apk"))throw new IOException("Empreinte absente ou invalide");
-                digest="sha256:"+checksum.substring(0,64);
-            }finally{con.disconnect();}
+    private static boolean valid(Context c, File f, UpdatePolicy.Release r) {
+        try {
+            // Hash before parsing the archive; never parse unverified network bytes.
+            if (!UpdatePolicy.matches(f, r)) return false;
+            int flags = Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
+            PackageManager pm = c.getPackageManager();
+            PackageInfo current = pm.getPackageInfo(c.getPackageName(), flags), next = pm.getPackageArchiveInfo(f.getPath(), flags);
+            return next != null && UpdatePolicy.identity(r, c.getPackageName(), next.packageName,
+                    current.versionName, next.versionName, version(current), version(next), signatures(current), signatures(next));
+        } catch (Exception e) { return false; }
+    }
+    private static UpdatePolicy.Release saved(Context c) {
+        try { return UpdatePolicy.receipt(Net.read(new FileInputStream(receipt(c)), 256)); }
+        catch (Exception e) { return null; }
+    }
+    static synchronized boolean ready(Context c) { return valid(c, apk(c), saved(c)); }
+    static synchronized ParcelFileDescriptor openVerified(Context c) throws FileNotFoundException {
+        if (c == null || !ready(c)) throw new FileNotFoundException("APK non vérifié");
+        // Same monitor as promotion: validation and descriptor refer to the same file.
+        return ParcelFileDescriptor.open(apk(c), ParcelFileDescriptor.MODE_READ_ONLY);
+    }
+    private static void remove(File f) throws IOException {
+        if (f.exists() && !f.delete()) throw new IOException("Suppression impossible");
+    }
+    private static void invalidate(Context c) throws IOException {
+        c.revokeUriPermission(ApkProvider.URI, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        remove(receipt(c));
+        remove(apk(c));
+    }
+    static void cleanup(Context c) {
+        synchronized (DOWNLOAD) {
+            synchronized (Updates.class) {
+                partial(c).delete(); partialReceipt(c).delete();
+                if (!ready(c)) try { invalidate(c); } catch (IOException ignored) { /* remains unservable */ }
+            }
         }
-        File tmp=new File(c.getFilesDir(),"update.part.apk");con=Net.get(BASE+tag+"/BloquePub.apk",true);
-        try{
-            try(InputStream in=con.getInputStream();FileOutputStream out=new FileOutputStream(tmp)){Net.copy(in,out,30*1024*1024);out.getFD().sync();}
-            if(!digest.substring(7).equalsIgnoreCase(sha(tmp)))throw new IOException("SHA-256 incorrect");
-            if(!valid(c,tmp)||!tag.substring(1).equals(archiveVersion(c,tmp)))throw new IOException("Signature, paquet ou version invalide");
-            if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
-            if(!tmp.renameTo(f))throw new IOException("Enregistrement impossible");Notifications.update(c);return "Mise à jour vérifiée, prête à installer";
-        }finally{con.disconnect();tmp.delete();}
     }
-    static String archiveVersion(Context c,File f){PackageInfo p=c.getPackageManager().getPackageArchiveInfo(f.getPath(),0);return p==null?"":p.versionName;}
-    static boolean newer(String a,String b){try{String[] x=a.split("\\."),y=b.split("\\.");if(x.length!=3||y.length!=3)return false;for(int i=0;i<3;i++){int cmp=Integer.compare(Integer.parseInt(x[i]),Integer.parseInt(y[i]));if(cmp!=0)return cmp>0;}}catch(Exception ignored){}return false;}
-    static String sha(File f)throws Exception{MessageDigest d=MessageDigest.getInstance("SHA-256");try(InputStream in=new FileInputStream(f)){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)d.update(b,0,n);}StringBuilder s=new StringBuilder();for(byte x:d.digest())s.append(String.format(Locale.ROOT,"%02x",x&255));return s.toString();}
+    private static String string(JSONObject o, String key) throws JSONException {
+        Object value = o.get(key);
+        if (!(value instanceof String)) throw new JSONException("Champ invalide: " + key);
+        return (String) value;
+    }
+    private static boolean bool(JSONObject o, String key) throws JSONException {
+        Object value = o.get(key);
+        if (!(value instanceof Boolean)) throw new JSONException("Champ invalide: " + key);
+        return (Boolean) value;
+    }
+    private static long integer(JSONObject o, String key) throws JSONException {
+        Object value = o.get(key);
+        if (!(value instanceof Integer) && !(value instanceof Long)) throw new JSONException("Champ invalide: " + key);
+        return ((Number) value).longValue();
+    }
+    static String check(Context c) throws Exception {
+        synchronized (DOWNLOAD) { return download(c); }
+    }
+    private static String download(Context c) throws Exception {
+        HttpsURLConnection con;
+        try { con = Net.get(API, false); }
+        catch (Net.HttpStatusException e) {
+            if (e.status == 404) return "Aucune publication accessible";
+            throw e;
+        }
+        JSONObject json;
+        try { json = new JSONObject(new String(Net.read(con.getInputStream(), 1024 * 1024), StandardCharsets.UTF_8)); }
+        finally { con.disconnect(); }
+        String tag = string(json, "tag_name");
+        if (bool(json, "draft") || bool(json, "prerelease")) return "Publication non éligible";
+        String installed = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName;
+        if (!tag.startsWith("v") || !UpdatePolicy.newer(tag.substring(1), installed)) return "Aucune version plus récente";
+        JSONArray assets = json.getJSONArray("assets");
+        JSONObject asset = null;
+        for (int i = 0; i < assets.length(); i++) {
+            JSONObject a = assets.getJSONObject(i);
+            if (UpdatePolicy.NAME.equals(string(a, "name"))) {
+                if (asset != null) throw new IOException("APK officiel dupliqué");
+                asset = a;
+            }
+        }
+        if (asset == null) return "APK officiel absent";
+        // GitHub API digest required: no downgrade to an unbound checksum sidecar.
+        UpdatePolicy.Release r = UpdatePolicy.release(tag, false, false, string(asset, "name"), string(asset, "state"),
+                string(asset, "browser_download_url"), string(asset, "digest"), integer(asset, "size"));
+        synchronized (Updates.class) {
+            if (r.same(saved(c)) && valid(c, apk(c), r)) {
+                Notifications.update(c); return "Mise à jour vérifiée, prête à installer";
+            }
+            if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
+            invalidate(c);
+        }
+        File tmp = partial(c), proof = partialReceipt(c);
+        remove(tmp); remove(proof);
+        try {
+            con = Net.get(r.url(), true);
+            try {
+                try (InputStream in = con.getInputStream(); FileOutputStream out = new FileOutputStream(tmp)) {
+                    Net.copy(in, out, r.size); out.getFD().sync();
+                }
+            } finally { con.disconnect(); }
+            if (!valid(c, tmp, r)) throw new IOException("Empreinte, signature, paquet ou version invalide");
+            try (FileOutputStream out = new FileOutputStream(proof)) {
+                out.write(r.receipt().getBytes(StandardCharsets.US_ASCII)); out.getFD().sync();
+            }
+            synchronized (Updates.class) {
+                if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
+                // No receipt until the APK is in place; a crash between renames fails closed.
+                if (!tmp.renameTo(apk(c))) throw new IOException("Enregistrement APK impossible");
+                if (!proof.renameTo(receipt(c))) { apk(c).delete(); throw new IOException("Enregistrement du reçu impossible"); }
+                Notifications.update(c);
+            }
+            return "Mise à jour vérifiée, prête à installer";
+        } finally { tmp.delete(); proof.delete(); }
+    }
 }
