@@ -46,6 +46,20 @@ public final class NetworkDiagnostics {
     public synchronized void sessions(int family,int count){sessions[channel(false,family)]=Math.max(0,Math.min(4,count));}
     /** Cheap UI counter: no snapshot or array allocations. */
     public synchronized long blocked(){long n=0;for(long[] r:rows)n=plus(n,r[1]);return n;}
+    /** One immutable aggregate instead of copying histograms and per-channel arrays
+     * for passive sampling. All fields are taken under the same monitor. */
+    static final class PassiveTotals {
+        final long total,blocked,failed,rejected,lost,invalid,polls4,polls6;
+        PassiveTotals(long total,long blocked,long failed,long rejected,long lost,long invalid,long polls4,long polls6){
+            this.total=total;this.blocked=blocked;this.failed=failed;this.rejected=rejected;this.lost=lost;this.invalid=invalid;this.polls4=polls4;this.polls6=polls6;
+        }
+        long polls(){return plus(polls4,polls6);}
+    }
+    synchronized PassiveTotals passiveTotals(){
+        long total=0,blocked=0,failed=0,rejected=0,lost=0;
+        for(long[] r:rows){total=plus(total,r[0]);blocked=plus(blocked,r[1]);failed=plus(failed,r[2]);rejected=plus(rejected,r[5]);lost=plus(lost,r[6]);}
+        return new PassiveTotals(total,blocked,failed,rejected,lost,rejectedPackets,tcpPolls[0],tcpPolls[1]);
+    }
     public synchronized Snapshot snapshot(){
         long[][] copy=new long[4][];for(int i=0;i<4;i++)copy[i]=rows[i].clone();
         long[][] h=new long[4][];for(int i=0;i<4;i++)h[i]=hist[i].clone();return new Snapshot(copy,sessions.clone(),rejectedPackets,h,reasons.clone(),cacheHits,cacheMisses,tcpPolls.clone(),cacheReasons.clone(),cacheEntries,cacheBytes,new long[]{upstreamCount,upstreamInvalid,upstreamSum,upstreamMax},upstreamHist.clone());

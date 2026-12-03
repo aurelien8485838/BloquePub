@@ -58,13 +58,17 @@ final class EnduranceProbe {
         synchronized(this){if(token!=serial||!busy||log==null||!log.running())return;current=log;}
         try{if(!current.add(capture()))current.error();}catch(RuntimeException e){current.error();}
         boolean done;
-        synchronized(this){done=stop||SystemClock.elapsedRealtime()-started>=duration||current.count()>=EnduranceLog.MAX_SAMPLES;if(done)current.finish(stop?"ARRÊT UTILISATEUR":"TERMINÉE (durée cible ou limite atteinte)");}
+        synchronized(this){
+            boolean reached=SystemClock.elapsedRealtime()-started>=duration;
+            done=stop||reached||current.count()>=EnduranceLog.MAX_SAMPLES;
+            if(done)current.finish(stop?"ARRÊT UTILISATEUR":reached?"TERMINÉE (durée cible atteinte)":"ARRÊT (limite de prélèvements)");
+        }
         String error="";FileOutputStream stream=null;
         try{stream=checkpoint.startWrite();stream.write(current.report().getBytes(StandardCharsets.UTF_8));checkpoint.finishWrite(stream);stream=null;}
         catch(IOException|RuntimeException e){if(stream!=null)checkpoint.failWrite(stream);error="Sauvegarde locale indisponible; exportez avant de fermer.";}
         synchronized(this){diskStatus=error;if(done){busy=false;pending=null;executor.shutdownNow();executor=null;tunnel=null;return;}
             if(stop){return;} // stop() already queued the last sample on this executor.
-            long left=Math.max(0,duration-(SystemClock.elapsedRealtime()-started));pending=executor.schedule(()->sample(token),Math.min(interval,left),TimeUnit.MILLISECONDS);
+            long delay=EnduranceLog.nextDelay(SystemClock.elapsedRealtime()-started,duration,interval);pending=executor.schedule(()->sample(token),delay,TimeUnit.MILLISECONDS);
         }
     }
     private static long mem(Debug.MemoryInfo m,String key){try{return Long.parseLong(m.getMemoryStat(key));}catch(RuntimeException e){return -1;}}
@@ -74,7 +78,7 @@ final class EnduranceProbe {
         Intent b=app.registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));int battery=-1;boolean charging=false;
         if(b!=null){int level=b.getIntExtra(BatteryManager.EXTRA_LEVEL,-1),scale=b.getIntExtra(BatteryManager.EXTRA_SCALE,-1);if(level>=0&&scale>0&&level<=scale)battery=(int)(100L*level/scale);charging=b.getIntExtra(BatteryManager.EXTRA_PLUGGED,0)!=0;}
         NetworkDiagnostics d=DnsVpn.diagnostics;if(d!=tunnel){tunnel=d;tunnelNumber++;}
-        NetworkDiagnostics.Snapshot snap=d.snapshot();long total=0,blocked=0,failed=0,rejected=0,lost=0;for(long[] row:snap.rows){total+=row[0];blocked+=row[1];failed+=row[2];rejected+=row[5];lost+=row[6];}
-        return new EnduranceLog.Sample(elapsed,uptime,cpu,mem(m,"summary.total-pss"),mem(m,"summary.java-heap"),mem(m,"summary.native-heap"),mem(m,"summary.graphics"),mem(m,"summary.system"),mem(m,"summary.total-swap"),battery,charging,DnsVpn.active,DnsVpn.recovering,DnsVpn.tcpHealth.state().name(),tunnelNumber,total,blocked,failed,rejected,lost,snap.invalidPackets,snap.tcpPolls[0]+snap.tcpPolls[1]);
+        NetworkDiagnostics.PassiveTotals totals=d.passiveTotals();
+        return new EnduranceLog.Sample(elapsed,uptime,cpu,mem(m,"summary.total-pss"),mem(m,"summary.java-heap"),mem(m,"summary.native-heap"),mem(m,"summary.graphics"),mem(m,"summary.system"),mem(m,"summary.total-swap"),battery,charging,DnsVpn.active,DnsVpn.recovering,DnsVpn.tcpHealth.state().name(),tunnelNumber,totals.total,totals.blocked,totals.failed,totals.rejected,totals.lost,totals.invalid,totals.polls());
     }
 }

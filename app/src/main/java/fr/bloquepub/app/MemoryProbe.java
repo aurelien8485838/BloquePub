@@ -15,7 +15,7 @@ final class MemoryProbe {
     private long hiddenAt,hiddenCpu;
     private NetworkDiagnostics tunnel;
     private boolean vpn;
-    private long[] polls;
+    private NetworkDiagnostics.PassiveTotals polls;
     private String comparison="";
     private long foregroundAt;
     void arm(){
@@ -31,15 +31,15 @@ final class MemoryProbe {
     void started(){gate.start();if(gate.phase()==ProbeGate.Phase.CANCELLED)clearPending();}
     void stopped(){if(!gate.stop())return;
         long token=gate.generation();hiddenAt=SystemClock.elapsedRealtime();hiddenCpu=android.os.Process.getElapsedCpuTime();
-        tunnel=DnsVpn.diagnostics;vpn=DnsVpn.active;polls=tunnel.snapshot().tcpPolls;
+        tunnel=DnsVpn.diagnostics;vpn=DnsVpn.active;polls=tunnel.passiveTotals();
         pending=()->{pending=null;if(!gate.sample(token))return;
             new Thread(()->{long at=SystemClock.elapsedRealtime(),cpu=android.os.Process.getElapsedCpuTime();
-                NetworkDiagnostics d=DnsVpn.diagnostics;long[] end=d.snapshot().tcpPolls;boolean active=DnsVpn.active;String value=measure();
+                NetworkDiagnostics d=DnsVpn.diagnostics;NetworkDiagnostics.PassiveTotals end=d.passiveTotals();boolean active=DnsVpn.active;String value=measure();
                 main.post(()->{if(gate.finish(token)){after=value;boolean same=d==tunnel;
                     comparison="Intervalle masqué ms: "+(at-hiddenAt)+"\nCPU processus pendant intervalle ms: "+Math.max(0,cpu-hiddenCpu)
                         +"\nDélai mesure premier plan -> masquage ms: "+Math.max(0,hiddenAt-foregroundAt)
                         +"\nVPN début/fin: "+vpn+" / "+active+"\nMême compteur tunnel: "+same
-                        +(same?"\nDelta cycles TCP IPv4/IPv6: "+(end[0]-polls[0])+" / "+(end[1]-polls[1]):"");}});
+                        +(same?"\nDelta cycles TCP IPv4/IPv6: "+(end.polls4-polls.polls4)+" / "+(end.polls6-polls.polls6):"");}});
             },"bp-memory-background").start();
         };main.postDelayed(pending,DELAY_MS);
     }

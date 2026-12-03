@@ -1,6 +1,7 @@
 package fr.bloquepub.app;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
@@ -8,6 +9,15 @@ import java.util.Locale;
 final class EnduranceLog {
     static final long MINUTE=60_000L, MAX_DURATION=24*60*MINUTE;
     static final int MAX_SAMPLES=291;
+    /** Cadence anchored to the start, without catching up missed slots in bursts.
+     * elapsed uses elapsedRealtime; no alarm or wake lock is introduced. */
+    static long nextDelay(long elapsed,long duration,long interval){
+        if(elapsed<0||duration<MINUTE||duration>MAX_DURATION||interval<MINUTE||interval>duration)throw new IllegalArgumentException("cadence");
+        if(elapsed>=duration)return 0;
+        return Math.min(duration-elapsed,interval-elapsed%interval);
+    }
+    private static long percentile(long[] sorted,int n,int percent){return n==0?-1:sorted[(n*percent+99)/100-1];}
+
     static final class Sample {
         final long elapsed, uptime, cpu, pss, javaHeap, nativeHeap, graphics, system, swap;
         final int battery; final boolean charging, vpn, recovering;
@@ -39,20 +49,30 @@ final class EnduranceLog {
         if(samples.isEmpty())return b.append("Aucune mesure disponible.\n").toString();
         Sample first=samples.get(0),last=samples.get(samples.size()-1),prev=null;
         long min=Long.MAX_VALUE,max=-1,pssCount=0,maxGap=0,largeGaps=0,off=0,degraded=0,recovering=0,changes=0;
-        long[] observed=new long[6]; boolean charging=false,unknownBattery=false;
+        long[] observed=new long[6]; long[] validPss=new long[samples.size()]; boolean charging=false,unknownBattery=false;
         for(Sample s:samples){
-            if(s.pss>=0){min=Math.min(min,s.pss);max=Math.max(max,s.pss);pssCount++;}
+            if(s.pss>=0){min=Math.min(min,s.pss);max=Math.max(max,s.pss);validPss[(int)pssCount++]=s.pss;}
             if(!s.vpn)off++;if(s.vpn&&!"READY".equals(s.tcp))degraded++;if(s.recovering)recovering++;
             charging|=s.charging;unknownBattery|=s.battery<0;
             if(prev!=null){long gap=s.elapsed-prev.elapsed;maxGap=Math.max(maxGap,gap);if(gap>interval+interval/2)largeGaps++;
                 if(s.tunnel!=prev.tunnel)changes+=s.tunnel-prev.tunnel;
-                else {long[] a=totals(prev),z=totals(s);for(int i=0;i<observed.length;i++)if(z[i]>=a[i])observed[i]+=z[i]-a[i];}
+                else {
+                    observed[0]=addDelta(observed[0],prev.total,s.total);
+                    observed[1]=addDelta(observed[1],prev.blocked,s.blocked);
+                    observed[2]=addDelta(observed[2],prev.failed,s.failed);
+                    observed[3]=addDelta(observed[3],prev.rejected,s.rejected);
+                    observed[4]=addDelta(observed[4],prev.lost,s.lost);
+                    observed[5]=addDelta(observed[5],prev.invalid,s.invalid);
+                }
             }prev=s;
         }
+        Arrays.sort(validPss,0,(int)pssCount);
         long elapsed=last.elapsed-first.elapsed,awake=last.uptime-first.uptime,cpu=last.cpu-first.cpu;
         b.append("Durée réellement observée ms: ").append(elapsed).append("\nTemps éveillé ms (uptime): ").append(awake).append("\nCPU processus ms: ").append(cpu);
         if(elapsed>0)b.append("\nCPU / temps écoulé (% d’un coeur, peut dépasser 100): ").append(String.format(Locale.ROOT,"%.3f",100.0*cpu/elapsed));
         b.append("\nPSS Kio début/fin/min/max: ").append(first.pss).append('/').append(last.pss).append('/').append(pssCount==0?-1:min).append('/').append(max)
+            .append("\nPSS Kio P50/P95 (échantillons valides, non pondérés): ").append(percentile(validPss,(int)pssCount,50)).append('/').append(percentile(validPss,(int)pssCount,95))
+            .append("\nÉchantillons PSS valides/total: ").append(pssCount).append('/').append(samples.size())
             .append("\nÉcart maximal entre échantillons ms: ").append(maxGap).append("\nIntervalles > 150% cadence: ").append(largeGaps)
             .append("\nÉchantillons VPN arrêté / TCP non READY avec VPN actif / reprise: ").append(off).append('/').append(degraded).append('/').append(recovering)
             .append("\nChangements de compteur tunnel observés: ").append(changes)
@@ -64,5 +84,8 @@ final class EnduranceLog {
         for(Sample s:samples)b.append(s.elapsed-first.elapsed).append(';').append(s.uptime-first.uptime).append(';').append(s.cpu-first.cpu).append(';').append(s.pss).append(';').append(s.javaHeap).append(';').append(s.nativeHeap).append(';').append(s.graphics).append(';').append(s.system).append(';').append(s.swap).append(';').append(s.battery).append(';').append(s.charging).append(';').append(s.vpn).append(';').append(s.recovering).append(';').append(s.tcp).append(';').append(s.tunnel).append(';').append(s.total).append(';').append(s.blocked).append(';').append(s.failed).append(';').append(s.rejected).append(';').append(s.lost).append(';').append(s.invalid).append(';').append(s.polls).append('\n');
         return b.append("Limites: observations ponctuelles; aucune disponibilité continue garantie. Les changements entre prélèvements peuvent passer inaperçus. Les deltas entre tunnels différents sont exclus. Batterie globale, pas une mesure énergétique de Pépouze. Veille et restrictions Android peuvent différer les prélèvements.\n").toString();
     }
-    private static long[] totals(Sample s){return new long[]{s.total,s.blocked,s.failed,s.rejected,s.lost,s.invalid};}
+    private static long addDelta(long sum,long previous,long current){
+        if(previous<0||current<previous)return sum;
+        long delta=current-previous;return Long.MAX_VALUE-sum<delta?Long.MAX_VALUE:sum+delta;
+    }
 }
