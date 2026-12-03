@@ -13,7 +13,7 @@ class Reports(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = pathlib.Path(self.tmp.name)
         self.write('gradle-version', 'Gradle 8.14.8\n')
-        self.write('gradle-build-environment', 'classpath\n\\--- com.android.tools.build:gradle:8.7.3\nBUILD SUCCESSFUL')
+        self.write('gradle-build-environment', 'classpath\n\\--- com.android.tools.build:gradle:8.13.2\nBUILD SUCCESSFUL')
         for name in ('debugRuntimeClasspath','releaseRuntimeClasspath'):
             self.write(name, name+' - Runtime classpath\nNo dependencies\nBUILD SUCCESSFUL')
     def write(self, name, data):
@@ -29,7 +29,7 @@ class Reports(unittest.TestCase):
         self.write('gradle-version','Gradle 8.9')
         with self.assertRaises(ValueError): check.check_reports(self.root)
     def test_wrong_agp(self):
-        self.write('gradle-build-environment','com.android.tools.build:gradle:8.7.4\nBUILD SUCCESSFUL')
+        self.write('gradle-build-environment','com.android.tools.build:gradle:8.13.3\nBUILD SUCCESSFUL')
         with self.assertRaises(ValueError): check.check_reports(self.root)
     def test_truncated(self):
         self.write('debugRuntimeClasspath','debugRuntimeClasspath\nNo dependencies')

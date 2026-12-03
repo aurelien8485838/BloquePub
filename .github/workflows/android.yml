@@ -2,7 +2,7 @@ name: Android CI — Pépouze
 on:
   workflow_dispatch:
   push:
-    branches: [main, codex/preparation-1.6.2, codex/preparation-1.6.3, codex/preparation-1.6.4, codex/preparation-1.7.0, codex/preparation-1.8.0, codex/preparation-1.9.0, codex/validation-1.6.1]
+    branches: [main, codex/preparation-1.6.2, codex/preparation-1.6.3, codex/preparation-1.6.4, codex/preparation-1.7.0, codex/preparation-1.8.0, codex/preparation-1.9.0, codex/preparation-1.9.1, codex/validation-1.6.1]
     tags: ['v*']
   pull_request:
 permissions:
@@ -126,6 +126,7 @@ jobs:
           bash scripts/test.sh
           python3 scripts/test-ci-checks.py
           python3 scripts/test-gradle-reports.py
+          python3 scripts/test-maven-audit.py
           python3 scripts/test-android-privacy.py
           python3 scripts/test-ui-policy.py
           python3 scripts/check-branding.py
@@ -136,6 +137,7 @@ jobs:
             gradle --no-daemon --console=plain :app:dependencies --configuration "$cfg" > "app/build/reports/security/$cfg.txt"
           done
           python3 scripts/check-gradle-reports.py app/build/reports/security
+          gradle --no-daemon --no-configuration-cache --console=plain :exportSecurityInventory
           gradle --no-daemon :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleRelease
           apk=app/build/outputs/apk/debug/app-debug.apk
           test -s "$apk"
@@ -150,7 +152,16 @@ jobs:
           test "$(stat -c %s "$release")" -lt 5242880
           cp "$apk" Pepouze-test.apk
           sha256sum Pepouze-test.apk > Pepouze-test.apk.sha256
-      - name: Export Android Lint reports
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: Pepouze-test
+          path: |
+            Pepouze-test.apk
+            Pepouze-test.apk.sha256
+          if-no-files-found: error
+      - name: Audit resolved Maven coordinates (blocking, no runtime telemetry)
+        run: python3 scripts/audit-maven.py app/build/reports/security/maven-inventory.json app/build/reports/security/maven-audit.json
+      - name: Export Android Lint and security reports
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
@@ -159,13 +170,6 @@ jobs:
             app/build/reports/lint-results*
             app/build/reports/security/
           if-no-files-found: warn
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with:
-          name: Pepouze-test
-          path: |
-            Pepouze-test.apk
-            Pepouze-test.apk.sha256
-          if-no-files-found: error
   release:
     # Publication disabled for development builds; enable only after validation.
     if: ${{ false }} # 1.4.1: hard lock; unified device validation pending

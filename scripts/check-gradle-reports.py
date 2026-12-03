@@ -11,7 +11,7 @@ def check_reports(directory):
     if re.search(r'(?m)^Gradle 8\.14\.8\s*$', version) is None:
         raise ValueError('Unexpected Gradle version')
     build = (root / 'gradle-build-environment.txt').read_text(encoding='utf-8')
-    if 'BUILD SUCCESSFUL' not in build or 'com.android.tools.build:gradle:8.7.3' not in build:
+    if 'BUILD SUCCESSFUL' not in build or 'com.android.tools.build:gradle:8.13.2' not in build:
         raise ValueError('Missing successful AGP inventory')
     for name in ('debugRuntimeClasspath', 'releaseRuntimeClasspath'):
         report = (root / (name + '.txt')).read_text(encoding='utf-8')
@@ -22,7 +22,7 @@ def check_reports(directory):
             raise ValueError('Unexpected runtime dependency or unresolved graph: ' + name)
     if 'FAILED' in build:
         raise ValueError('Unresolved build dependency')
-    print('Gradle inventories OK: Gradle 8.14.8; AGP 8.7.3; no external runtime dependencies')
+    print('Gradle inventories OK: Gradle 8.14.8; AGP 8.13.2; no external runtime dependencies')
 
 
 if __name__ == '__main__':

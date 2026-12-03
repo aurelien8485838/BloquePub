@@ -21,3 +21,7 @@ Après validation du correctif 1.6.1 sur GitHub Actions, mesurer et harmoniser l
 Recette proposée : comparer les décisions d'acceptation et les catégories de rejet, couvrir les limites exactes de longueur et de MTU, les checksums par famille, les chaînes d'extensions et les fragments, puis vérifier sur Android le DNS filtré UDP/TCP v4/v6, les exceptions et le repli visible. Conserver les adresses et ports de destination attendus et les plafonds de files. Mesurer aussi la récupération VPN après transitions réseau et révocation, en s'appuyant sur les protocoles physiques existants.
 
 Une candidate locale isolée 1.6.2/24 met en œuvre la validation UDP et ses régressions. La promotion du jalon attend les validations indiquées dans `ETAT.md` et la recette Android de `AUDIT-1.6.2.md`.
+
+## Porte de prévalidation 1.9.1
+
+Après la bêta 1.9.0, une étape de durcissement de l’outillage est nécessaire : migration AGP, audit Maven OSV bloquant et fiche de preuves RC. Ne pas appeler cette version 2.0.0 RC : les résultats CI et physiques restent à obtenir. Ne pas désactiver les contrôles pour masquer une alerte. Voir `docs/VALIDATION-RC.md`.
