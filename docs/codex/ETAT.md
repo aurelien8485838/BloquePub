@@ -103,3 +103,6 @@ Cache DNS : évite le parsing sur hit exact, sans changement TTL/LRU ni validati
 
 ### 1.9.6/35 — lot 4 local
 Backoff TCP 1→5 s après trois cycles calmes, réveil sur file et cadence active 20 ms préservés ; traitement vide de l'adaptateur évité. Deux paires de benchmarks de 12 s : 22→8 polls, fake native ; suites Java et 135 Python réussies. HEAD de référence revérifié cdec05872e63b84c646e225ceedd0f070be4d93c. CI nouvelle et recette physique non exécutées. Prochain : rapports/UI A-019, profil mixte, A-006 et Maven indépendant. Voir AUDIT-1.9.6.md.
+
+## 1.9.6 — lot 5 local
+Préparation du rapport v2 hors UI, capture des champs et MemoryProbe au clic, garde globale et rejet des actions obsolètes à la pause. 137 tests Python, suites Java historiques, syntaxe Java, branding et supply-chain réussis ; aucune mesure de fluidité Android. Distant de référence confirmé cdec05872e63b84c646e225ceedd0f070be4d93c. Prochain : profil mixte DNS, coexistence index et Maven indépendant ; recette physique, CI et contre-audit requis. Voir AUDIT-1.9.6.md. Publication verrouillée.
