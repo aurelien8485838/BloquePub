@@ -39,7 +39,8 @@ public final class TcpTransportAdapter {
     public void closed(long connection){check();State s=active.remove(connection);if(s!=null)sessions.close(s.id);}
     private void abort(long connection){closed(connection);transport.abort(connection);}
     public void tick(){
-        check();sessions.expire();
+        check();if(active.isEmpty())return;
+        sessions.expire();
         for(long c:active.keySet().stream().mapToLong(Long::longValue).toArray()){
             State s=active.get(c);if(s==null)continue;
             try{
@@ -68,5 +69,5 @@ public final class TcpTransportAdapter {
         catch(IOException|RuntimeException e){abort(connection);return false;}
     }
     public boolean canFinish(long connection){check();State s=active.get(connection);return s!=null&&s.input==null&&s.drained&&!s.waiting&&s.output==null&&sessions.atBoundary(s.id);}
-    public void closeAll(){check();for(long c:active.keySet().stream().mapToLong(Long::longValue).toArray())abort(c);}
+    public void closeAll(){check();if(active.isEmpty())return;for(long c:active.keySet().stream().mapToLong(Long::longValue).toArray())abort(c);}
 }

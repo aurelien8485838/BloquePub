@@ -39,3 +39,5 @@ Candidate partielle : parsing des lignes simples (A-007). Avant clôture : mesur
 Lot 2 : préfiltre de longueurs pendant construction de l'index, benchmark ABBA et régressions différentielles réussis localement. Mesurer coexistence et pic réel, listes denses, DNS/cache et A-019 ; ne pas assimiler allocations cumulées et PSS. Voir AUDIT-1.9.6.md.
 
 Lot 3 : optimisation hits DNS, tests et benchmark JVM réussis. Mesurer trafic mixte et contention avant clôture ; poursuivre CPU/réveils et UI, coexistence des index, Maven indépendant et recette CI/Android.
+
+Lot 4 : cadence TCP inactive adaptative, traitement vide supprimé, tests hôte IPv4/IPv6 réussis ; mesurer CPU/veille et retransmissions sur Android. A-019 rapports/UI, A-006, profil DNS mixte et Maven restent ouverts. Publication verrouillée.

@@ -62,19 +62,24 @@ public final class TcpVpnWorker implements AutoCloseable {
     private void run(){
         try(MultiTcpTransport tcp=new MultiTcpTransport(engine,family,new SecureRandom().nextLong(),this::submit,clock)){
             if(alive())ready.run();
-            long origin=clock.getAsLong();boolean busy=false;
+            long origin=clock.getAsLong();boolean busy=false;int quiet=0;
             BooleanSupplier pending=()->!alive()||!packets.isEmpty()||!replies.isEmpty();
             while(alive()&&!Thread.currentThread().isInterrupted()){
-                wake.await(pending,busy?20:1000);
+                // Native timers retain their 20 ms cadence whenever any slot is not listening.
+                // After three quiet cycles, only a bounded health poll remains; queue signals bypass it.
+                wake.await(pending,busy?20:(quiet>=3?5000:1000));
                 if(!alive())break;
+                boolean work=false;
                 byte[] p=packets.poll();
-                if(p!=null){if(!tcp.offer(p))stats.dropped(channel);for(int i=1;i<PACKETS;i++){p=packets.poll();if(p==null)break;if(!tcp.offer(p))stats.dropped(channel);}}
-                for(int i=0;i<REPLIES;i++){Reply r=replies.poll();if(r==null)break;if(!tcp.reply(r.connection,r.request,r.data))stats.dropped(channel);}
+                if(p!=null){work=true;if(!tcp.offer(p))stats.dropped(channel);for(int i=1;i<PACKETS;i++){p=packets.poll();if(p==null)break;if(!tcp.offer(p))stats.dropped(channel);}}
+                for(int i=0;i<REPLIES;i++){Reply r=replies.poll();if(r==null)break;work=true;if(!tcp.reply(r.connection,r.request,r.data))stats.dropped(channel);}
                 if(!alive())break;
                 busy=tcp.poll(Math.max(0,clock.getAsLong()-origin));stats.sessions(family,tcp.activeSessions());
                 stats.tcpPoll(family);
                 // Bound the drain as well, even if a native defect reports infinite data.
                 for(int i=0;i<PACKETS&&alive();i++){byte[] b=tcp.take();if(b.length==0)break;send.packet(b);busy=true;}
+                // Keep the fast follow-up after input, even if all slots are listening.
+                busy|=work;quiet=busy?0:Math.min(3,quiet+1);
             }
         }catch(InterruptedException e){Thread.currentThread().interrupt();if(alive())failed.accept(e);}
         catch(IOException|RuntimeException|LinkageError e){if(alive())failed.accept(e);}

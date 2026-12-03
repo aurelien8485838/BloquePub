@@ -100,3 +100,6 @@ Préfiltre exact des longueurs de suffixes pendant la construction de Packed ; 2
 
 ### 1.9.6/35 — lot 3 local
 Cache DNS : évite le parsing sur hit exact, sans changement TTL/LRU ni validation des misses. 20 003 cas de régression supplémentaires, suites Java et contrôles Python réussis ; benchmark JVM 184 → 56 octets/hit. Voir AUDIT-1.9.6.md. Base ZIP lot2, distant non revérifié ; aucune publication. CI et mesures Android, profil mixte et A-006/A-019 restent ouverts.
+
+### 1.9.6/35 — lot 4 local
+Backoff TCP 1→5 s après trois cycles calmes, réveil sur file et cadence active 20 ms préservés ; traitement vide de l'adaptateur évité. Deux paires de benchmarks de 12 s : 22→8 polls, fake native ; suites Java et 135 Python réussies. HEAD de référence revérifié cdec05872e63b84c646e225ceedd0f070be4d93c. CI nouvelle et recette physique non exécutées. Prochain : rapports/UI A-019, profil mixte, A-006 et Maven indépendant. Voir AUDIT-1.9.6.md.
