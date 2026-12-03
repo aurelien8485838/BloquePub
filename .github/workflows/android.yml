@@ -2,7 +2,7 @@ name: Android CI — Pépouze
 on:
   workflow_dispatch:
   push:
-    branches: [main, codex/preparation-1.6.2, codex/preparation-1.6.3, codex/preparation-1.6.4, codex/preparation-1.7.0, codex/preparation-1.8.0, codex/preparation-1.9.0, codex/preparation-1.9.1, codex/validation-1.6.1]
+    branches: [main, codex/preparation-1.6.2, codex/preparation-1.6.3, codex/preparation-1.6.4, codex/preparation-1.7.0, codex/preparation-1.8.0, codex/preparation-1.9.0, codex/preparation-1.9.1, codex/preparation-1.9.2, codex/validation-1.6.1]
     tags: ['v*']
   pull_request:
 permissions:
@@ -85,6 +85,8 @@ jobs:
           elf="target/$RUST_TARGET/release/libbloquepub_tcp_spike.so"
           "$(dirname "$linker")/llvm-readelf" -lW "$elf" > elf-layout.txt
           python3 ../../scripts/check-elf-alignment.py elf-layout.txt
+          "$(dirname "$linker")/llvm-readelf" --dyn-syms --wide "$elf" > elf-symbols.txt
+          python3 ../../scripts/check-native-symbols.py elf-symbols.txt
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: native-${{ matrix.target }}
@@ -127,6 +129,7 @@ jobs:
           python3 scripts/test-ci-checks.py
           python3 scripts/test-gradle-reports.py
           python3 scripts/test-maven-audit.py
+          python3 scripts/test-maven-pins.py
           python3 scripts/test-android-privacy.py
           python3 scripts/test-ui-policy.py
           python3 scripts/check-branding.py
@@ -137,8 +140,7 @@ jobs:
             gradle --no-daemon --console=plain :app:dependencies --configuration "$cfg" > "app/build/reports/security/$cfg.txt"
           done
           python3 scripts/check-gradle-reports.py app/build/reports/security
-          gradle --no-daemon --no-configuration-cache --console=plain :exportSecurityInventory
-          gradle --no-daemon :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleRelease
+          gradle --no-daemon --no-configuration-cache --console=plain :exportSecurityInventory :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleRelease
           apk=app/build/outputs/apk/debug/app-debug.apk
           test -s "$apk"
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 "$apk"
@@ -159,6 +161,8 @@ jobs:
             Pepouze-test.apk
             Pepouze-test.apk.sha256
           if-no-files-found: error
+      - name: Check selected buildscript security pins
+        run: python3 scripts/check-maven-pins.py app/build/reports/security/maven-inventory.json
       - name: Audit resolved Maven coordinates (blocking, no runtime telemetry)
         run: python3 scripts/audit-maven.py app/build/reports/security/maven-inventory.json app/build/reports/security/maven-audit.json
       - name: Export Android Lint and security reports

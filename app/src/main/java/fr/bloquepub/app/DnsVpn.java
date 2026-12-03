@@ -36,7 +36,7 @@ public final class DnsVpn extends VpnService {
         if(generation!=token||stopping)return;
         if(VpnService.prepare(this)!=null){stopping=true;recovering=false;closeTunnel();stopSelf();return;}
         closeTunnel();getSharedPreferences("bp",0).edit().putString("vpn_error",reason).apply();
-        if(recoveryAttempts++<2){recovering=true;MAIN.postDelayed(recover,1000L*recoveryAttempts);}
+        if(recoveryAttempts++<2){recovering=true;updateTunnelNotification(R.string.protection_reconnecting);MAIN.postDelayed(recover,1000L*recoveryAttempts);}
         else{stopping=true;recovering=false;stopSelf();}
     }
     private volatile boolean stopping;
@@ -74,7 +74,7 @@ public final class DnsVpn extends VpnService {
         if(!health.fail())return;
         MAIN.post(()->{if(generation==token&&active){if(tcpWorkers!=null)tcpWorkers.shutdownNow();updateTunnelNotification(R.string.tcp_degraded);}});
     }
-    private void updateTunnelNotification(int message){NotificationManager nm=getSystemService(NotificationManager.class);if(nm!=null)nm.notify(1,tunnelNotification(message));}
+    private void updateTunnelNotification(int message){NotificationManager nm=getSystemService(NotificationManager.class);if(nm!=null)try{nm.notify(1,tunnelNotification(message));}catch(SecurityException ignored){}}
     private int startTunnel(){
         Notifications.channels(this);
         startForeground(1,tunnelNotification(R.string.tcp_starting));

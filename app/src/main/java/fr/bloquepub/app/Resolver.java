@@ -27,9 +27,9 @@ public final class Resolver {
             if(probing)probe=true;
         }
         byte[] r;long started=clock.getAsLong();boolean valid=false;NetworkDiagnostics observed=diagnostics;
-        try{r=upstream.resolve(q);if(!Dns.validResponse(q,r))throw new IOException("Réponse DNS invalide");valid=true;}
+        try{r=upstream.resolve(q);if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();if(!Dns.validResponse(q,r))throw new IOException("Réponse DNS invalide");valid=true;}
         catch(IOException | RuntimeException e){synchronized(this){if(current==epoch){if(probing)probe=false;if(!Thread.currentThread().isInterrupted()){long now=clock.getAsLong();if(failures==0)firstFailure=now;failures=Math.min(100,failures+1);if(failures>=3)retryAt=now+5000;}}}throw new IOException("Échec de résolution",e);}
         finally{if(observed!=null)observed.upstream(valid,Math.max(0,clock.getAsLong()-started));}
-        synchronized(this){if(current!=epoch)throw new IOException("Réseau modifié");reset();cache.put(q,r);cache.reportOccupancy(diagnostics);}return r;
+        synchronized(this){if(current!=epoch)throw new IOException("Réseau modifié");if(Thread.currentThread().isInterrupted()){if(probing)probe=false;throw new InterruptedIOException();}reset();cache.put(q,r);cache.reportOccupancy(diagnostics);}return r;
     }
 }

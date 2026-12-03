@@ -6,7 +6,7 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.function.LongSupplier;
 
-/** Experimental stream adapter. Owned by one event-loop thread; no I/O or native pointers.
+/** Production DNS stream adapter. Owned by one event-loop thread; no I/O or native pointers.
  * IDs are never reused during the lifetime of this instance. One pending request per session.
  * Transport must stop feeding while a reply is pending; surplus bytes are held by the adapter.
  */

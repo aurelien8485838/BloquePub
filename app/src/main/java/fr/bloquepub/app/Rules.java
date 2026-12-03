@@ -33,8 +33,9 @@ final class Rules {
     static void refresh(Context c)throws IOException{synchronized(REFRESH_LOCK){
         // A private, bounded staging file replaces the full in-memory download.
         try(RuleStaging staged=new RuleStaging(c.getCacheDir())){
-            javax.net.ssl.HttpsURLConnection con=Net.get(URL,false);
-            try{staged.receive(con.getInputStream());}finally{con.disconnect();}
+            Net.Budget budget=new Net.Budget(60000);
+            javax.net.ssl.HttpsURLConnection con=Net.get(URL,false,budget);
+            try{staged.receive(Net.body(con,budget,RuleParser.MAX_BYTES));}finally{con.disconnect();}
             if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
             synchronized(Rules.class){
                 // Serialize parsing/build with load(), but never hold this lock during HTTPS.

@@ -85,7 +85,7 @@ class PrivacyPolicy(unittest.TestCase):
         self.assertNotIn('putString(',save)
         for marker in ('PrivacyUi.privateInput(notes)', 'result.setSaveEnabled(false)',
                        'getLastNonConfigurationInstance()', 'setRecentsScreenshotEnabled(false)',
-                       'PrivacyUi.copySensitive(this', 'openOutputStream(data.getData(),"wt")'):
+                       'PrivacyUi.copySensitive(this', 'openOutputStream(destination,"wt")'):
             self.assertIn(marker,s)
     def test_privacy_helpers_source_contract(self):
         s=(JAVA/'PrivacyUi.java').read_text()
@@ -121,6 +121,21 @@ class PrivacyPolicy(unittest.TestCase):
         handoff=s.split('ParcelFileDescriptor openVerified',1)[1].split('private static void remove',1)[0]
         self.assertIn('!ready(c)',handoff)
         self.assertIn('return ParcelFileDescriptor.open',handoff)
-        self.assertIn('Updates.ready(this)',(JAVA/'MainActivity.java').read_text())
+        self.assertIn('Updates.ready(app)',(JAVA/'MainActivity.java').read_text())
+
+    def test_export_is_worker_only_and_content_uri(self):
+        s=(JAVA/'TestCenterActivity.java').read_text().split('void onActivityResult(',1)[1].split('void onResume()',1)[0]
+        self.assertIn('Context app=getApplicationContext()',s)
+        self.assertLess(s.index('"content".equals(destination.getScheme())'),s.index('REPORT_IO.export('))
+        self.assertIn('()->app.getContentResolver().openOutputStream(destination,"wt")',s)
+        self.assertNotIn('takePersistableUriPermission',s)
+        self.assertNotIn('try(OutputStream',s)
+    def test_report_deletion_checked(self):
+        s=(JAVA/'EnduranceProbe.java').read_text().split('void clear()',1)[1].split('boolean isBusy()',1)[0]
+        self.assertIn('checkpoint.delete();ReportIo.requireAbsent(checkpoint.getBaseFile())',s)
+        self.assertIn('if(error.isEmpty()){log=null;previous="";}',s)
+    def test_recovery_notification_not_stale(self):
+        s=(JAVA/'DnsVpn.java').read_text().split('void tunnelFailed(',1)[1].split('private volatile boolean stopping',1)[0]
+        self.assertIn('recovering=true;updateTunnelNotification(R.string.protection_reconnecting);MAIN.postDelayed(recover',s)
 
 if __name__ == '__main__': unittest.main(verbosity=2)

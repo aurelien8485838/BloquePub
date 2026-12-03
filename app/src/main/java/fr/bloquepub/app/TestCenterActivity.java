@@ -9,13 +9,13 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.*;
 import java.io.*;
-import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.*;
 
 /** User-triggered test center. No background collection, no automatic upload. */
 public final class TestCenterActivity extends Activity {
     private static final int EXPORT=41;
+    private static final ReportIo REPORT_IO=new ReportIo();
     private static final String[] MANUAL={"Navigation Wi-Fi", "Navigation données mobiles", "UDP IPv4 via application externe", "UDP IPv6 via application externe", "TCP IPv4 via application externe", "TCP IPv6 via application externe", "Exceptions de domaines", "Exclusion d’applications", "Bascule Wi-Fi / mobile", "Mode avion puis reprise", "Veille 30 min", "Redémarrage du téléphone", "Actualisation des filtres", "Comparaison publicités sans / avec VPN", "Endurance 24 h et batterie", "Repli UDP après panne TCP réelle", "Installation / mise à jour avec signature compatible"};
     private static final String[] CHOICES={"Non testé", "Réussi (déclaré)", "Échec (déclaré)", "Non applicable"};
     private final Spinner[] manual=new Spinner[MANUAL.length];
@@ -80,7 +80,7 @@ public final class TestCenterActivity extends Activity {
         text(l,"Le rapport inclut le modèle, les dates, les compteurs et vos observations. Vérifiez son contenu avant export : le destinataire ou fournisseur de fichiers choisi peut le conserver. Les brouillons non exportés sont conservés en mémoire uniquement et peuvent être perdus si Android arrête le processus.",14);
         copy=button(l,"Copier le rapport complet",()->{if(PrivacyUi.copySensitive(this,"Rapport Pépouze",report())&&Build.VERSION.SDK_INT<33)Toast.makeText(this,"Rapport copié",Toast.LENGTH_SHORT).show();});
         share=button(l,"Partager le rapport texte",()->{Intent i=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,report()).putExtra(Intent.EXTRA_SUBJECT,"Rapport Pépouze");startActivity(Intent.createChooser(i,"Partager le rapport"));});
-        save=button(l,"Enregistrer le rapport (.txt)",()->{if(pendingExport!=null)return;pendingExport=report();Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain").putExtra(Intent.EXTRA_TITLE,"Pepouze-rapport-"+BuildConfig.VERSION_NAME+".txt");try{startActivityForResult(i,EXPORT);}catch(RuntimeException e){pendingExport=null;Toast.makeText(this,"Sélecteur de fichier indisponible",Toast.LENGTH_LONG).show();}});
+        save=button(l,"Enregistrer le rapport (.txt)",()->{if(pendingExport!=null)return;if(REPORT_IO.busy()){Toast.makeText(this,"Enregistrement déjà en cours",Toast.LENGTH_SHORT).show();return;}pendingExport=report();Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain").putExtra(Intent.EXTRA_TITLE,"Pepouze-rapport-"+BuildConfig.VERSION_NAME+".txt");try{startActivityForResult(i,EXPORT);}catch(RuntimeException e){pendingExport=null;Toast.makeText(this,"Sélecteur de fichier indisponible",Toast.LENGTH_LONG).show();}});
         if(state!=null){memorySection.setExpanded(state.getBoolean("memory_open"));enduranceSection.setExpanded(state.getBoolean("endurance_open"));manualSection.setExpanded(state.getBoolean("manual_open"));network.setChecked(state.getBoolean("network"));int[] values=state.getIntArray("manual");if(values!=null)for(int i=0;i<Math.min(values.length,manual.length);i++)if(values[i]>=0&&values[i]<CHOICES.length)manual[i].setSelection(values[i]);}
         Object retained=getLastNonConfigurationInstance();if(retained instanceof Draft){Draft draft=(Draft)retained;automatic=draft.automatic;pendingExport=draft.pending;notes.setText(draft.notes);result.setText(automatic);}
         captureBaseline();
@@ -127,7 +127,23 @@ public final class TestCenterActivity extends Activity {
         b.append("\n").append(probe().report()).append("\n").append(endurance().report()).append("\n");
         b.append("Sessions TCP v4/v6: ").append(Arrays.toString(end.sessions)).append("\nPaquets invalides/non pris en charge: ").append(end.invalidPackets).append("\n\nRECETTE MANUELLE (déclarations utilisateur, non vérifiées automatiquement)\n");for(int i=0;i<MANUAL.length;i++)b.append(MANUAL[i]).append(" : ").append(CHOICES[manual[i].getSelectedItemPosition()]).append('\n');b.append("Observations : ").append(notes.getText()).append("\n\nLIMITES : les tests internes ne traversent pas le TUN; les compteurs passifs ne prouvent pas à eux seuls un échange précis. Aucun taux de blocage réel ni garantie 100 %. Pas de journal de navigation.\n");return b.toString();}
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putBoolean("network",network.isChecked());out.putBoolean("memory_open",memorySection.isExpanded());out.putBoolean("endurance_open",enduranceSection.isExpanded());out.putBoolean("manual_open",manualSection.isExpanded());int[] a=new int[manual.length];for(int i=0;i<a.length;i++)a[i]=manual[i].getSelectedItemPosition();out.putIntArray("manual",a);}
-    @Override protected void onActivityResult(int request,int code,Intent data){super.onActivityResult(request,code,data);if(request==EXPORT){String value=pendingExport;pendingExport=null;if(code==RESULT_OK&&value==null){Toast.makeText(this,"Brouillon perdu après arrêt du processus. Relancez l’export.",Toast.LENGTH_LONG).show();return;}if(code==RESULT_OK&&data!=null&&data.getData()!=null&&value!=null){try(OutputStream out=getContentResolver().openOutputStream(data.getData(),"wt")){if(out==null)throw new IOException();out.write(value.getBytes(StandardCharsets.UTF_8));Toast.makeText(this,"Rapport enregistré",Toast.LENGTH_SHORT).show();}catch(IOException|RuntimeException e){Toast.makeText(this,"Échec de l’enregistrement",Toast.LENGTH_LONG).show();}}}}
+    @Override protected void onActivityResult(int request,int code,Intent data){
+        super.onActivityResult(request,code,data);
+        if(request!=EXPORT)return;
+        String value=pendingExport;pendingExport=null;
+        if(code!=RESULT_OK)return;
+        if(value==null){Toast.makeText(this,"Brouillon perdu après arrêt du processus. Relancez l’export.",Toast.LENGTH_LONG).show();return;}
+        if(data==null||data.getData()==null){Toast.makeText(this,"Destination indisponible",Toast.LENGTH_LONG).show();return;}
+        Context app=getApplicationContext();Uri destination=data.getData();
+        if(!"content".equals(destination.getScheme())||destination.getAuthority()==null){Toast.makeText(this,"Destination non autorisée",Toast.LENGTH_LONG).show();return;}
+        Handler main=new Handler(Looper.getMainLooper());
+        // The chosen provider may be remote/slow. No Activity captured by the worker.
+        try {
+            if(!REPORT_IO.export(value,()->app.getContentResolver().openOutputStream(destination,"wt"),
+                    ok->main.post(()->Toast.makeText(app,ok?"Rapport enregistré":"Échec de l’enregistrement",Toast.LENGTH_LONG).show())))
+                Toast.makeText(this,"Enregistrement déjà en cours",Toast.LENGTH_SHORT).show();
+        }catch(RuntimeException e){Toast.makeText(this,"Échec de l’enregistrement",Toast.LENGTH_LONG).show();}
+    }
     @Override protected void onResume(){super.onResume();if(probeStatus!=null)probeStatus.setText(probe().status());if(enduranceStatus!=null)enduranceStatus.setText(endurance().status());}
     @Override protected void onDestroy(){Thread t=worker;if(t!=null)t.interrupt();super.onDestroy();}
 }

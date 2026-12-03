@@ -61,7 +61,7 @@ class UiPolicy(unittest.TestCase):
         self.assertNotIn('s.setContentDescription(MANUAL[i])',s)
     def test_install_handoff_guard(self):
         s=source('MainActivity').split('private void installUpdate()',1)[1]
-        for marker in ('if(checkingInstall)return','Updates.ready(this)','if(isFinishing()||isDestroyed())return','if(!resumed)return','Intent.FLAG_GRANT_READ_URI_PERMISSION'):
+        for marker in ('if(checkingInstall)return','Updates.ready(app)','if(isFinishing()||isDestroyed())return','if(!resumed)return','Intent.FLAG_GRANT_READ_URI_PERMISSION'):
             self.assertIn(marker,s)
         self.assertLess(s.index('if(!resumed)return'),s.index('startActivity('))
     def test_release_and_resources(self):
@@ -139,7 +139,7 @@ class UiPolicy(unittest.TestCase):
 
     def test_domain_validation_keeps_dialog_open(self):
         s=source('MainActivity').split('private void exceptions()',1)[1].split('private void appExceptions()',1)[0]
-        self.assertIn('RuleParser.domain(token)==null',s)
+        self.assertIn('ExceptionInput.validate(raw)',s)
         self.assertLess(s.index('e.setError('),s.index('putString("exceptions",raw)'))
         self.assertIn('setPositiveButton("Enregistrer",null)',s)
         self.assertIn('R.string.ui_exceptions_pending',s)
@@ -155,5 +155,28 @@ class UiPolicy(unittest.TestCase):
         s=source('TestCenterActivity')
         for marker in ('Spinner.MODE_DIALOG','s.setPrompt(MANUAL[i])','choiceAdapter()','t.setSingleLine(false)','t.setMaxLines(Integer.MAX_VALUE)','t.setMinimumHeight(dp(48))','getDropDownView(int position'):
             self.assertIn(marker,s)
+
+    def test_domain_edit_bound(self):
+        s=source('MainActivity').split('private void exceptions()',1)[1].split('private void appExceptions()',1)[0]
+        self.assertIn('ExceptionInput.acceptsEdit',s)
+        self.assertIn('return dest.subSequence(dstart,dend)',s)
+        self.assertLess(s.index('ExceptionInput.validate(raw)'),s.index('putString("exceptions",raw)'))
+    def test_app_inventory_background(self):
+        s=source('MainActivity').split('private void appExceptions()',1)[1].split('private void showAppExceptions',1)[0]
+        self.assertLess(s.index('new Thread('),s.index('queryIntentActivities'))
+        self.assertLess(s.index('runOnUiThread'),s.index('showAppExceptions('))
+        for marker in ('if(!appsButton.isEnabled())return','if(!resumed)return','if(isFinishing()||isDestroyed())return','byPackage.containsKey(pkg)','request!=appsRequest||!settings.isExpanded()'):
+            self.assertIn(marker,s)
+    def test_saved_exclusions_remain_visible(self):
+        s=source('MainActivity')
+        self.assertIn('AppExclusionList.build(byPackage,chosen',s)
+        self.assertIn('java.util.Set<String> chosen=choices.selected',s)
+        self.assertIn('R.string.ui_apps_reload_failed',s)
+    def test_install_permission_explicit(self):
+        s=source('MainActivity').split('private void installUpdate()',1)[1]
+        self.assertIn('R.string.ui_install_permission_title',s)
+        self.assertIn('if(request!=installRequest)return',s)
+        self.assertIn('ActivityNotFoundException|SecurityException',s)
+        self.assertIn('setPositiveButton(R.string.ui_install_open_settings',s)
 
 if __name__ == '__main__': unittest.main(verbosity=2)

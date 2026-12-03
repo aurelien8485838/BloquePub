@@ -1,5 +1,5 @@
 package fr.bloquepub.app;
-/** Experimental native API: one engine per owner thread, four slots per engine. */
+/** Production native API: one engine per owner thread, four slots per engine. */
 public final class MultiTcp {
     static { System.loadLibrary("bloquepub_tcp_spike"); }
     private MultiTcp() {}

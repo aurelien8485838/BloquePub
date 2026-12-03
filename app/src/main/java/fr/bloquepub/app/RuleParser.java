@@ -36,12 +36,24 @@ public final class RuleParser {
     }
     public static Parsed parseBoth(InputStream in)throws IOException{
         HashSet<String>d=new HashSet<>(),a=new HashSet<>();
-        try(InputStream r=new BufferedInputStream(in)){ByteArrayOutputStream buf=new ByteArrayOutputStream();int n,total=0;boolean over=false,first=true;
-            while((n=r.read())!=-1){if(++total>MAX_BYTES)throw new IOException("Liste trop volumineuse");if((total&8191)==0&&Thread.currentThread().isInterrupted())throw new InterruptedIOException();
-                if(n=='\n'){if(!over){String s=buf.toString("UTF-8");if(first&&s.startsWith("\ufeff"))s=s.substring(1);line(s,d,a);}first=false;buf.reset();over=false;}
-                else if(!over){if(buf.size()==MAX_LINE){over=true;buf.reset();}else buf.write(n);}
+        try(InputStream r=in){
+            byte[] chunk=new byte[8192],buf=new byte[MAX_LINE];int used=0,total=0;boolean over=false,first=true;
+            while(true){
+                if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+                int n=r.read(chunk,0,Math.min(chunk.length,MAX_BYTES-total+1));
+                if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+                if(n==-1)break;
+                if(n<=0||n>chunk.length||n>MAX_BYTES-total)throw new IOException("Liste trop volumineuse ou lecture invalide");
+                total+=n;
+                for(int i=0;i<n;i++){
+                    byte value=chunk[i];
+                    if(value=='\n'){
+                        if(!over){String s=new String(buf,0,used,StandardCharsets.UTF_8);if(first&&s.startsWith("\ufeff"))s=s.substring(1);line(s,d,a);}
+                        first=false;used=0;over=false;
+                    }else if(!over){if(used==MAX_LINE){over=true;used=0;}else buf[used++]=value;}
+                }
             }
-            if(!over&&buf.size()>0){String s=buf.toString("UTF-8");if(first&&s.startsWith("\ufeff"))s=s.substring(1);line(s,d,a);}
+            if(!over&&used>0){String s=new String(buf,0,used,StandardCharsets.UTF_8);if(first&&s.startsWith("\ufeff"))s=s.substring(1);line(s,d,a);}
         }return new Parsed(d,a);
     }
     static Parsed downloaded(InputStream in)throws IOException{

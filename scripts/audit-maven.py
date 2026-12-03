@@ -24,8 +24,22 @@ VERSION = re.compile(r'[A-Za-z0-9_.+-]{1,200}')
 ADVISORY = re.compile(r'[A-Za-z0-9_.-]{1,128}')
 
 
+def strict_json(raw):
+    # Ambiguous JSON must never silently overwrite an earlier advisory or scope.
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError('Duplicate JSON member')
+            result[key] = value
+        return result
+    def invalid_constant(_):
+        raise ValueError('Invalid JSON constant')
+    return json.loads(raw, object_pairs_hook=unique, parse_constant=invalid_constant)
+
+
 def inventory(data):
-    if not isinstance(data, dict) or type(data.get('schema')) is not int or data['schema'] != 1:
+    if not isinstance(data, dict) or set(data) != {'schema', 'scopes'} or type(data.get('schema')) is not int or data['schema'] != 1:
         raise ValueError('Unknown inventory schema')
     scopes = data.get('scopes')
     if not isinstance(scopes, dict) or set(scopes) != SCOPES:
@@ -35,6 +49,7 @@ def inventory(data):
         if not isinstance(rows, list) or len(rows) > MAX_MODULES:
             raise ValueError('Invalid inventory list')
         seen = set()
+        names = set()
         for row in rows:
             if not isinstance(row, dict) or set(row) != {'group', 'name', 'version'}:
                 raise ValueError('Invalid Maven coordinate')
@@ -44,6 +59,9 @@ def inventory(data):
             key = (g + ':' + n, v)
             if key in seen:
                 raise ValueError('Duplicate coordinate within scope')
+            if key[0] in names:
+                raise ValueError('Conflicting selected versions in one scope')
+            names.add(key[0])
             seen.add(key)
             modules.setdefault(key, set()).add(scope)
         if scope in {'debugRuntime', 'releaseRuntime'} and seen:
@@ -75,7 +93,7 @@ def query_batch(queries):
         raw = response.read(MAX_RESPONSE + 1)
     if len(raw) > MAX_RESPONSE:
         raise ValueError('OSV response exceeds limit')
-    return json.loads(raw)
+    return strict_json(raw)
 
 
 def audit(modules, query=query_batch):
@@ -92,7 +110,7 @@ def audit(modules, query=query_batch):
                     item['page_token'] = token
                 queries.append(item)
             payload = query(queries)
-            results = payload.get('results') if isinstance(payload, dict) else None
+            results = payload.get('results') if isinstance(payload, dict) and set(payload) == {'results'} else None
             if not isinstance(results, list) or len(results) != len(pending):
                 raise ValueError('Incomplete OSV batch')
             next_pending = []
@@ -130,7 +148,7 @@ def run(source, destination, query=query_batch):
         if len(raw) > MAX_RESPONSE:
             raise ValueError('Inventory too large')
         report['inventory_sha256'] = hashlib.sha256(raw).hexdigest()
-        modules = inventory(json.loads(raw))
+        modules = inventory(strict_json(raw))
         rows = audit(modules, query)
         report['packages'] = rows
         report['package_count'] = len(rows)

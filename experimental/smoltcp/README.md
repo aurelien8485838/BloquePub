@@ -1,6 +1,6 @@
 # Moteur TCP smoltcp et historique du prototype
 
-L'APK universel embarque la bibliothèque native construite à partir de ce répertoire via la CI. Pour le moteur courant, utiliser le Cargo.lock versionné et les commandes `--locked` du workflow Android, qui fait aussi tourner les tests JNI. La section suivante décrit l'état initial de l'étude.
+L'APK universel embarque la bibliothèque native construite à partir de ce répertoire via la CI. Pour le moteur courant, utiliser le Cargo.lock versionné et les commandes `--locked` du workflow Android, qui fait aussi tourner les tests JNI. La section suivante décrit l'état initial de l'étude. Le prototype JNI mono-connexion doit rester disponible aux tests hôte, mais ne doit plus être compilé dans les bibliothèques Android. Le contrôle des symboles exportés de chaque ABI vérifie cette séparation ; la CI doit encore valider la modification.
 
 ## Prototype isolé — historique
 

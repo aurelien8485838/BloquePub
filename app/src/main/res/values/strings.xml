@@ -70,10 +70,10 @@
     <string name="ui_starting_detail">Le moteur TCP se prépare.</string>
     <string name="ui_notifications">Notifications Android</string>
     <string name="ui_exclusions_help">Les domaines autorisés et les applications exclues échappent au filtrage correspondant.</string>
-    <string name="ui_domain_help">Saisissez les noms de domaine à autoriser, sans URL, séparés par des virgules ou des lignes.</string>
+    <string name="ui_domain_help">Saisissez les noms de domaine à autoriser, sans URL, séparés par des virgules ou des lignes. Maximum : 1 024 domaines et 32 768 caractères.</string>
     <string name="ui_domain_hint">exemple.fr, autre.fr</string>
     <string name="ui_install_checking">Vérification de la mise à jour…</string>
-    <string name="ui_install_authorize">Autorisez cette source, puis réessayez.</string>
+    <string name="ui_install_authorize">Android doit autoriser Pépouze à installer une mise à jour. Dans les réglages, autorisez cette source, revenez ici, puis appuyez de nouveau sur Vérifier et installer la mise à jour. Aucune installation automatique.</string>
     <string name="ui_memory_section">Mesure de la mémoire</string>
     <string name="ui_transition">Filtrage en transition</string>
     <string name="ui_transition_detail">Le tunnel change d’état. Attendez sa stabilisation.</string>
@@ -84,4 +84,12 @@
     <string name="ui_replace_report_detail">La nouvelle campagne remplacera le rapport local. Exportez-le d’abord si vous souhaitez le conserver.</string>
     <string name="ui_clear_report">Effacer le rapport local ?</string>
     <string name="ui_clear_report_detail">Le rapport conservé sur cet appareil sera effacé. Les fichiers déjà exportés ne seront pas modifiés.</string>
+    <string name="ui_domain_limit">Maximum : 1 024 domaines et 32 768 caractères. Réduisez la liste avant de l’enregistrer.</string>
+    <string name="ui_apps_loading">Chargement des applications…</string>
+    <string name="ui_apps_failed">Impossible de charger les applications. Réessayez.</string>
+    <string name="ui_install_permission_title">Autorisation Android nécessaire</string>
+    <string name="ui_install_open_settings">Ouvrir les réglages</string>
+    <string name="ui_install_settings_failed">Réglages indisponibles. Vérifiez les autorisations dans Android.</string>
+    <string name="ui_apps_not_visible">Exclusion enregistrée, application non visible dans la liste actuelle</string>
+    <string name="ui_apps_reload_failed">Exclusions enregistrées. Faites une pause puis réactivez le filtrage pour les appliquer.</string>
 </resources>

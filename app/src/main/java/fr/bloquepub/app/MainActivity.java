@@ -13,7 +13,7 @@ import java.text.DateFormat;
 import java.util.Date;
 
 public final class MainActivity extends Activity {
-    private TextView status,count,details,statusDetail,sessionScope;private LinearLayout hero;private BrandUi.Section settings;private int heroBackground=-1,heroText=-1;private long lastBlocked=Long.MIN_VALUE;private String lastRefreshStatus,lastFilterStatus,lastApkStatus,lastError;private ImageView logo,mascot;private Button toggle,install,diagnosticButton;private final Handler h=new Handler(Looper.getMainLooper());private boolean resumed, checkingInstall;private long fastUntil;private long lastFilterTime=Long.MIN_VALUE;private String filterLabel;
+    private TextView status,count,details,statusDetail,sessionScope;private LinearLayout hero;private BrandUi.Section settings;private int heroBackground=-1,heroText=-1;private long lastBlocked=Long.MIN_VALUE;private String lastRefreshStatus,lastFilterStatus,lastApkStatus,lastError;private ImageView logo,mascot;private Button toggle,install,diagnosticButton,appsButton;private final Handler h=new Handler(Looper.getMainLooper());private boolean resumed, checkingInstall;private long fastUntil,appsRequest,installRequest;private long lastFilterTime=Long.MIN_VALUE;private String filterLabel;
     private final Runnable tick=new Runnable(){public void run(){if(!resumed)return;render();h.postDelayed(this,UiRefresh.interval(DnsVpn.active,DnsVpn.recovering||DnsVpn.tcpHealth.state()==TcpHealth.State.STARTING||SystemClock.elapsedRealtime()<fastUntil));}};
     private void refreshSoon(){fastUntil=SystemClock.elapsedRealtime()+5000;if(resumed){h.removeCallbacks(tick);h.post(tick);}}
     private static void setIfChanged(TextView v,CharSequence value){if(!android.text.TextUtils.equals(v.getText(),value))v.setText(value);}
@@ -62,7 +62,7 @@ public final class MainActivity extends Activity {
         details=text("",14);details.setGravity(Gravity.START);details.setTextColor(getColor(R.color.pepouze_onsurfacevariant));options.addView(details);
         BrandUi.heading(options,R.string.ui_filter_settings);
         button(options,getString(R.string.ui_domains),this::exceptions,R.drawable.ic_pepouze_shield,false);
-        button(options,getString(R.string.ui_apps),this::appExceptions,R.drawable.ic_pepouze_apps,false);
+        appsButton=button(options,getString(R.string.ui_apps),this::appExceptions,R.drawable.ic_pepouze_apps,false);
         TextView exclusionHelp=text(getString(R.string.ui_exclusions_help),14);exclusionHelp.setGravity(Gravity.START);options.addView(exclusionHelp);
         button(options,getString(R.string.ui_android_vpn),()->startActivity(new Intent(Settings.ACTION_VPN_SETTINGS)),R.drawable.ic_pepouze_settings,false);
         button(options,getString(R.string.ui_notifications),()->startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName())),R.drawable.ic_pepouze_bell,false);
@@ -89,7 +89,7 @@ public final class MainActivity extends Activity {
     @Override protected void onActivityResult(int r,int c,Intent d){super.onActivityResult(r,c,d);if(r==10&&c==RESULT_OK)startVpn();}
     @Override protected void onStart(){super.onStart();logo.setImageResource(R.drawable.pepouze_logo);render();}
     @Override protected void onResume(){super.onResume();resumed=true;refreshSoon();}
-    @Override protected void onPause(){resumed=false;h.removeCallbacks(tick);super.onPause();}
+    @Override protected void onPause(){resumed=false;appsRequest++;installRequest++;h.removeCallbacks(tick);super.onPause();}
     @Override protected void onStop(){logo.setImageDrawable(null);mascot.setImageDrawable(null);mascot.setTag(null);super.onStop();}
     private void render(){
         boolean active=DnsVpn.active,recovering=DnsVpn.recovering;
@@ -163,28 +163,87 @@ public final class MainActivity extends Activity {
         EditText e=new EditText(this);e.setId(View.generateViewId());label.setLabelFor(e.getId());e.setTextSize(16);e.setMinHeight(dp(48));
         e.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         e.setMaxLines(6);PrivacyUi.privateInput(e);e.setHint(R.string.ui_domain_hint);e.setText(getSharedPreferences("bp",0).getString("exceptions",""));fields.addView(e);
+        // Reject an oversized edit instead of silently truncating a pasted domain.
+        e.setFilters(new android.text.InputFilter[]{(source,start,end,dest,dstart,dend)->{
+            if(ExceptionInput.acceptsEdit(dest.length(),dend-dstart,end-start))return null;
+            e.setError(getString(R.string.ui_domain_limit));return dest.subSequence(dstart,dend);
+        }});
         ScrollView scroll=new ScrollView(this);scroll.addView(fields);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle(R.string.ui_domains).setView(scroll).setNegativeButton("Annuler",null).setPositiveButton("Enregistrer",null).create();
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             String raw=e.getText().toString();
-            for(String token:raw.split("[\\s,;]+"))if(!token.isEmpty()&&RuleParser.domain(token)==null){e.setError(getString(R.string.ui_domain_invalid));e.requestFocus();return;}
+            ExceptionInput.Result validation=ExceptionInput.validate(raw);
+            if(validation!=ExceptionInput.Result.OK){e.setError(getString(validation==ExceptionInput.Result.TOO_LARGE?R.string.ui_domain_limit:R.string.ui_domain_invalid));e.requestFocus();return;}
             Context app=getApplicationContext();app.getSharedPreferences("bp",0).edit().putString("exceptions",raw).apply();dialog.dismiss();
             new Thread(()->{boolean success;try{Rules.load(app);success=true;}catch(Exception ignored){success=false;}
                 final boolean applied=success;runOnUiThread(()->{if(resumed&&!isFinishing()&&!isDestroyed())Toast.makeText(this,applied?R.string.ui_exceptions_saved:R.string.ui_exceptions_pending,Toast.LENGTH_LONG).show();});},"bp-exceptions").start();
         });
     }
     private void appExceptions(){
-        java.util.TreeMap<String,String> apps=new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-        Intent launcher=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-        for(android.content.pm.ResolveInfo a:getPackageManager().queryIntentActivities(launcher,0)){
-            String pkg=a.activityInfo.packageName;if(!pkg.equals(getPackageName()))apps.put(a.loadLabel(getPackageManager())+" ("+pkg+")",pkg);
-        }
-        String[] labels=apps.keySet().toArray(new String[0]),pkgs=apps.values().toArray(new String[0]);
-        java.util.Set<String> chosen=new java.util.HashSet<>(getSharedPreferences("bp",0).getStringSet("excluded_apps",java.util.Collections.emptySet()));
+        if(!appsButton.isEnabled())return;
+        appsButton.setEnabled(false);appsButton.setText(R.string.ui_apps_loading);
+        final long request=++appsRequest;
+        Context app=getApplicationContext();
+        new Thread(()->{
+            AppExclusionList result=null;
+            try{
+                PackageManager pm=app.getPackageManager();
+                java.util.Map<String,String> byPackage=new java.util.HashMap<>();
+                Intent launcher=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+                for(android.content.pm.ResolveInfo a:pm.queryIntentActivities(launcher,0)){
+                    if(a.activityInfo==null)continue;
+                    String pkg=a.activityInfo.packageName;
+                    if(!pkg.equals(app.getPackageName())&&!byPackage.containsKey(pkg))byPackage.put(pkg,a.loadLabel(pm).toString());
+                }
+                java.util.Set<String> chosen=app.getSharedPreferences("bp",0).getStringSet("excluded_apps",java.util.Collections.emptySet());
+                result=AppExclusionList.build(byPackage,chosen,app.getPackageName(),app.getString(R.string.ui_apps_not_visible));
+            }catch(RuntimeException ignored){}
+            final AppExclusionList choices=result;
+            runOnUiThread(()->{
+                if(isFinishing()||isDestroyed())return;
+                appsButton.setEnabled(true);appsButton.setText(R.string.ui_apps);
+                if(!resumed)return;
+                if(request!=appsRequest||!settings.isExpanded())return;
+                if(choices==null){Toast.makeText(this,R.string.ui_apps_failed,Toast.LENGTH_LONG).show();return;}
+                showAppExceptions(choices);
+            });
+        },"bp-app-exceptions").start();
+    }
+    private void showAppExceptions(AppExclusionList choices){
+        String[] labels=choices.labels,pkgs=choices.packages;
+        java.util.Set<String> chosen=choices.selected;
         boolean[] checked=new boolean[pkgs.length];for(int i=0;i<pkgs.length;i++)checked[i]=chosen.contains(pkgs[i]);
         new AlertDialog.Builder(this).setTitle("Applications sans filtrage").setMultiChoiceItems(labels,checked,(d,i,on)->{if(on)chosen.add(pkgs[i]);else chosen.remove(pkgs[i]);})
-            .setNegativeButton("Annuler",null).setPositiveButton("Appliquer",(d,w)->{getSharedPreferences("bp",0).edit().putStringSet("excluded_apps",chosen).apply();if(DnsVpn.active)startForegroundService(new Intent(this,DnsVpn.class).setAction(DnsVpn.RELOAD));}).show();
+            .setNegativeButton("Annuler",null).setPositiveButton("Appliquer",(d,w)->{getSharedPreferences("bp",0).edit().putStringSet("excluded_apps",chosen).apply();if(DnsVpn.active)try{startForegroundService(new Intent(this,DnsVpn.class).setAction(DnsVpn.RELOAD));}catch(RuntimeException e){Toast.makeText(this,R.string.ui_apps_reload_failed,Toast.LENGTH_LONG).show();}}).show();
     }
-    private void installUpdate(){if(checkingInstall)return;checkingInstall=true;install.setEnabled(false);setIfChanged(install,R.string.ui_install_checking);new Thread(()->{boolean ok=Updates.ready(this);runOnUiThread(()->{checkingInstall=false;if(isFinishing()||isDestroyed())return;install.setEnabled(true);setIfChanged(install,R.string.ui_install);if(!resumed)return;if(!ok){Toast.makeText(this,"APK invalide ou ancien",Toast.LENGTH_LONG).show();return;}if(!getPackageManager().canRequestPackageInstalls()){startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));Toast.makeText(this,getString(R.string.ui_install_authorize),Toast.LENGTH_LONG).show();return;}try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(ApkProvider.URI,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}catch(Exception e){Toast.makeText(this,"Installateur indisponible",Toast.LENGTH_LONG).show();}});}).start();}
+    private void installUpdate(){
+        if(checkingInstall)return;
+        checkingInstall=true;install.setEnabled(false);setIfChanged(install,R.string.ui_install_checking);
+        final long request=++installRequest;
+        Context app=getApplicationContext();
+        new Thread(()->{
+            boolean ok=Updates.ready(app);
+            runOnUiThread(()->{
+                checkingInstall=false;
+                if(isFinishing()||isDestroyed())return;
+                install.setEnabled(true);setIfChanged(install,R.string.ui_install);
+                if(!resumed)return;
+                if(request!=installRequest)return;
+                if(!ok){Toast.makeText(this,"APK invalide ou ancien",Toast.LENGTH_LONG).show();return;}
+                try{
+                    if(!getPackageManager().canRequestPackageInstalls()){
+                        new AlertDialog.Builder(this).setTitle(R.string.ui_install_permission_title)
+                            .setMessage(R.string.ui_install_authorize).setNegativeButton("Annuler",null)
+                            .setPositiveButton(R.string.ui_install_open_settings,(d,w)->{
+                                try{startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));}
+                                catch(android.content.ActivityNotFoundException|SecurityException e){Toast.makeText(this,R.string.ui_install_settings_failed,Toast.LENGTH_LONG).show();}
+                            }).show();
+                        return;
+                    }
+                    startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(ApkProvider.URI,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                }catch(RuntimeException e){Toast.makeText(this,"Installateur indisponible",Toast.LENGTH_LONG).show();}
+            });
+        },"bp-install-check").start();
+    }
 }

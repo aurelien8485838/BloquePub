@@ -11,8 +11,11 @@ public final class Dns {
         Question(String n,int e){name=n;end=e;}
     }
     public static Question question(byte[] b){
-        if(b==null||b.length<17||u16(b,4)!=1||(b[2]&0xF8)!=0) return null;
-        return parseName(b);
+        if(b==null||b.length<17||b.length>65535||u16(b,4)!=1||(b[2]&0xF8)!=0) return null;
+        Question q=parseName(b);
+        // Validate the declared sections too: EDNS is allowed, but truncated
+        // records and unannounced trailing bytes are never sent upstream.
+        return q!=null&&validRecordEnvelope(b,q.end)?q:null;
     }
     private static Question parseName(byte[] b){
         if(b==null||b.length<17||u16(b,4)!=1)return null;

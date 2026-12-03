@@ -1,4 +1,4 @@
-# Pépouze 1.9.1 — Prévalidation RC, développement non diffusable
+# Pépouze 1.9.2 — Consolidation expérimentale, développement non diffusable
 
 Bloqueur DNS Android gratuit, sans root ni compte. Projet Java 17, Android API 26 minimum, compileSdk et targetSdk 35. Le VPN local route seulement les adresses DNS virtuelles; le trafic restant passe normalement par le réseau. Les requêtes DNS autorisées sont transmises via HTTPS à Cloudflare, puis Google en secours; ces fournisseurs voient les requêtes. GitHub reçoit les requêtes de mise à jour et AdGuard les requêtes de téléchargement des filtres. Pépouze n'intègre aucune télémétrie ni journal de domaines.
 
@@ -82,3 +82,7 @@ Les actions CI sont épinglées par SHA complet (inventaire `scripts/action-pins
 ## Prévalidation RC (1.9.1)
 
 La CI exporte les coordonnées Maven sélectionnées (classpaths de compilation racine et app, runtime debug/release), puis interroge OSV depuis le runner. Tout avis ou audit incomplet fait échouer la CI. L’APK debug peut rester disponible pour le diagnostic ; il ne constitue pas une release. Aucune requête OSV depuis l’application. Voir `AUDIT-1.9.1.md` et `docs/VALIDATION-RC.md`.
+
+## Consolidation expérimentale 1.9.2
+
+Les cinq lots d’audit sont réunis avec une correction candidate du classpath Maven (18 versions forcées, garde du graphe et audit OSV obligatoires). Compilation et audit réel à valider ; aucune RC ni diffusion officielle. Voir `AUDIT-1.9.2.md` et `docs/LICENCES-A-VERIFIER.tsv`.

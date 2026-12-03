@@ -111,6 +111,28 @@ class MavenAudit(unittest.TestCase):
             p = pathlib.Path(d); source = p/'in.json'; dest = p/'out.json'; source.write_text('{')
             self.assertEqual(m.run(source, dest, lambda q: self.fail('invalid input queried')), 2)
             self.assertEqual(json.loads(dest.read_text())['status'], 'incomplete')
+    def test_duplicate_json_members(self):
+        for raw in ('{"results": [{"vulns":[{"id":"CVE-test"}],"vulns":[]}]}', '{"schema":1,"schema":1}', '{"x":{"y":1,"y":2}}'):
+            with self.subTest(raw=raw), self.assertRaisesRegex(ValueError, 'Duplicate'):
+                m.strict_json(raw)
+    def test_nonstandard_json_constants(self):
+        for value in ('NaN', 'Infinity', '-Infinity'):
+            with self.assertRaises(ValueError): m.strict_json(value)
+    def test_extra_inventory_field(self):
+        data = fixture(); data['unreviewed'] = []
+        with self.assertRaises(ValueError): m.inventory(data)
+    def test_conflicting_versions_same_scope(self):
+        data = fixture(); data['scopes']['rootBuildscript'].append(row('com.google.protobuf','protobuf-java','3.25.8'))
+        with self.assertRaisesRegex(ValueError, 'Conflicting'): m.inventory(data)
+    def test_ambiguous_batch(self):
+        with self.assertRaisesRegex(ValueError, 'Incomplete'):
+            m.audit(m.inventory(fixture()), lambda q: {'results':[{} for _ in q], 'error':'partial'})
+    def test_duplicate_inventory_is_incomplete(self):
+        with tempfile.TemporaryDirectory() as d:
+            source=pathlib.Path(d)/'in.json'; dest=pathlib.Path(d)/'out.json'
+            source.write_text(json.dumps(fixture()).replace('"schema": 1','"schema": 1, "schema": 1'))
+            self.assertEqual(m.run(source,dest,lambda q:self.fail('ambiguous inventory queried')),2)
+            self.assertEqual(json.loads(dest.read_text())['status'],'incomplete')
     def test_workflow_fails_closed_and_exports_diagnostics(self):
         text = (pathlib.Path(__file__).resolve().parents[1]/'.github/workflows/android.yml').read_text()
         scan = text.index('run: python3 scripts/audit-maven.py')

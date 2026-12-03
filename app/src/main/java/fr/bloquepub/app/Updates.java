@@ -81,13 +81,14 @@ final class Updates {
     }
     private static String download(Context c) throws Exception {
         HttpsURLConnection con;
-        try { con = Net.get(API, false); }
+        Net.Budget metadataBudget = new Net.Budget(15000);
+        try { con = Net.get(API, false, metadataBudget); }
         catch (Net.HttpStatusException e) {
             if (e.status == 404) return "Aucune publication accessible";
             throw e;
         }
         JSONObject json;
-        try { json = new JSONObject(new String(Net.read(con.getInputStream(), 1024 * 1024), StandardCharsets.UTF_8)); }
+        try { json = new JSONObject(new String(Net.read(Net.body(con, metadataBudget, 1024 * 1024), 1024 * 1024), StandardCharsets.UTF_8)); }
         finally { con.disconnect(); }
         String tag = string(json, "tag_name");
         if (bool(json, "draft") || bool(json, "prerelease")) return "Publication non éligible";
@@ -116,9 +117,10 @@ final class Updates {
         File tmp = partial(c), proof = partialReceipt(c);
         remove(tmp); remove(proof);
         try {
-            con = Net.get(r.url(), true);
+            Net.Budget downloadBudget = new Net.Budget(60000);
+            con = Net.get(r.url(), true, downloadBudget);
             try {
-                try (InputStream in = con.getInputStream(); FileOutputStream out = new FileOutputStream(tmp)) {
+                try (InputStream in = Net.body(con, downloadBudget, r.size); FileOutputStream out = new FileOutputStream(tmp)) {
                     Net.copy(in, out, r.size); out.getFD().sync();
                 }
             } finally { con.disconnect(); }

@@ -6,7 +6,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.function.LongSupplier;
 
-/** Experimental event-loop adapter. A transport slot must carry a unique connection
+/** Production event-loop adapter. A transport slot must carry a unique connection
  * identity (not a reusable socket index). Resolution is asynchronous; late replies
  * are rejected. No Android or JNI dependency in this class. */
 public final class TcpTransportAdapter {

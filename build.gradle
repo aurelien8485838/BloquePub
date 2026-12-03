@@ -1,4 +1,11 @@
-plugins { id 'com.android.application' version '8.13.2' apply false }
+// Buildscript only: resolve patched transitive dependencies before loading AGP.
+// Compatibility and the new selected graph MUST be proven by CI.
+buildscript {
+    repositories { google(); mavenCentral() }
+    def securityPins = new groovy.json.JsonSlurper().parse(rootProject.file('scripts/maven-build-pins.json'))
+    configurations.classpath.resolutionStrategy.force(*securityPins.collect { name, version -> "${name}:${version}" })
+    dependencies { classpath 'com.android.tools.build:gradle:8.13.2' }
+}
 
 // Machine-readable selected coordinates, not requested versions or textual tree aliases.
 // This inventories these four configurations only; Gradle/SDK internals and embedded

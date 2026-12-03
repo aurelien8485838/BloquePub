@@ -55,3 +55,17 @@
 
 - Branche distante `codex/preparation-1.9.0`, commit `7c30dcc3579e2cfec3f32e1cb2b629243fd33cfb` : CI [47108825133](https://github.com/aurelien8485838/BloquePub/actions/runs/47108825133) réussie, release ignorée. 348883 Java, 65 Python, 7 Rust, 48 JNI, 4 ABI ; RustSec strict 1597 avis / 45 entrées / aucun avis affiché. Lint XML 0 erreur / 4 avertissements historiques par variante ; les huit avertissements UI ont disparu. APK 2447345 octets, SHA256 `a85e58d7b7cfceb7055fd80e7ee2d5f835245ee1fb507744a054046d6a54f5d1`, artefact 15722130040, CRC/SHA256/ELF/ZIP contrôlés, signature v2 en CI. Graphe runtime vide ; protobuf-java 3.22.3, commons-compress 1.21 et commons-io 2.13.0 affectés par avis connus dans l'outillage. Voir AUDIT-1.9.1.md.
 - Candidate locale 1.9.1/30 : migration AGP 8.13.2 (Gradle 8.14.8 inchangé), inventaire Maven structuré et audit OSV bloquant en CI, 20 tests Python supplémentaires (85 total) et 348883 Java. Aucun changement de moteur, UI, permissions, dépendance runtime ou ressources. CI, graphes, OSV réel et recette physique restent à effectuer. Le scan peut révéler d'autres risques à traiter. `docs/VALIDATION-RC.md` explicite la porte RC ; ne pas promouvoir en 2.0 RC tant que preuves et risques ouverts. Main reste 1.6.1 ; pas de push ni merge ; publication officielle verrouillée.
+
+## Audit intégral — lot 4 provisoire (base 1.9.1)
+
+- Base distante figée : `949a1a7d34f750f1da9024531abe1e29a52b30b7` ; Maven 12 composants affectés / 48 avis distincts, publication verrouillée. Correctifs cumulatifs 1–4, pas de changement de version.
+- Lot 4 : borne d’édition des exceptions (32 768 caractères, 1 024 tokens de domaines, aucune troncature silencieuse ; anciennes valeurs conservées et réductibles), inventaire des applications hors thread UI avec déduplication par package, possibilité de retirer une exclusion enregistrée non visible, rejet des résultats obsolètes, consentement explicite avant ouverture du réglage d’installation de source inconnue. Branding et permissions inchangés.
+- Rendu Android, TalkBack, grandes polices, rotation, fournisseur de packages lent et installation signée à vérifier. A-019 reste ouvert pour la génération des rapports sur UI ; A-006 reste ouvert pour les pics mémoire. Gestion edge-to-edge à valider avant migration targetSdk 36. Future protection anti-menaces documentée, pas implémentée. Voir le dossier externe de lot 4. Aucun push ni fusion.
+
+## Audit intégral — lot 5, optimisation ciblée du parseur
+
+- Base figée 1.9.1 `949a1a7d34f750f1da9024531abe1e29a52b30b7`, correctifs cumulés lots 1–5, version inchangée. Lecture des listes par blocs de 8192 octets, tampon de ligne fixe 4096 octets, limites historiques et grammaire préservées. Interruption contrôlée avant/après lecture, refus d'une lecture sans progression. 2158 nouvelles assertions (comparaison avec parseur témoin du lot 4). Benchmark JVM reproductible, pas de mesure PSS Android. Maven, licences, récupération VPN et recette physique restent ouverts. Pas de push, release verrouillée.
+
+## Candidate expérimentale 1.9.2/31
+
+Base distante 1.9.1 `949a1a7d34f750f1da9024531abe1e29a52b30b7` vérifiée, CI 47113141832 échouée sur Maven (12 composants / 48 avis). Consolidation des lots 1–5 et 18 versions de classpath épinglées ; 351187 assertions Java, 110 tests Python locaux. CI de la candidate et scan OSV réel attendus. Licences, revue restante et essais physiques ouverts. Pas de RC, pas de publication, voir AUDIT-1.9.2.md.

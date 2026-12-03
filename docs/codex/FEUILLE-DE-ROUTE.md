@@ -25,3 +25,9 @@ Une candidate locale isolée 1.6.2/24 met en œuvre la validation UDP et ses ré
 ## Porte de prévalidation 1.9.1
 
 Après la bêta 1.9.0, une étape de durcissement de l’outillage est nécessaire : migration AGP, audit Maven OSV bloquant et fiche de preuves RC. Ne pas appeler cette version 2.0.0 RC : les résultats CI et physiques restent à obtenir. Ne pas désactiver les contrôles pour masquer une alerte. Voir `docs/VALIDATION-RC.md`.
+
+## Après stabilisation 2.0 : protection Android élargie (demande du propriétaire)
+
+Étudier, sans engagement de version ni promesse de couverture totale, une protection DNS contre les domaines malveillants connus (phishing/smishing à l’ouverture d’un lien, malvertising, faux sites de mise à jour, serveurs C2 de trojans/spyware), en mutualisant le moteur existant et après validation des sources, licences, faux positifs et coût mémoire. Distinguer blocage d’un domaine et détection d’une application malveillante. Les connexions par IP, DNS propres aux apps et attaques purement locales peuvent échapper au filtre.
+
+Puis étudier un bilan local à la demande : lanceur et navigateur par défaut, PUA/PUP et adware, applications visibles sans activité de lancement, permissions à risque, abus d’accessibilité, superposition, administration d’appareil, fraude téléphonique, trojans bancaires. Respecter les restrictions de visibilité Android et indiquer les contrôles impossibles ou guidés. Une permission sensible ou une application sans icône ne prouve pas une infection. Éventuelle analyse d’empreintes/certificats seulement si les bénéfices, la provenance des signatures et les coûts sont démontrés. Aucun accès aux SMS, surveillance intrusive, MITM, télémétrie, service permanent supplémentaire ou nouvelle permission sans validation explicite. Aucun de ces modules n’est implémenté par le lot 4.

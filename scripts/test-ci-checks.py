@@ -12,9 +12,22 @@ def load(name):
     spec=importlib.util.spec_from_file_location(name,ROOT/(name+'.py'))
     m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
 
-elf=load('check-elf-alignment');apk=load('check-tcp-apk')
+elf=load('check-elf-alignment');apk=load('check-tcp-apk');symbols=load('check-native-symbols')
 
 class Checks(unittest.TestCase):
+    def symbol_table(self, names):
+        return '\n'.join(f'{i}: 00001000 4 FUNC GLOBAL DEFAULT 12 {name}' for i, name in enumerate(sorted(names)))
+    def test_native_symbols_exact(self):
+        self.assertEqual(symbols.verify(self.symbol_table(symbols.EXPECTED)), 11)
+    def test_native_symbols_prototype(self):
+        with self.assertRaisesRegex(ValueError, 'extra='):
+            symbols.verify(self.symbol_table(symbols.EXPECTED | {'Java_fr_bloquepub_experimental_NativeTcp_start'}))
+    def test_native_symbols_missing(self):
+        with self.assertRaisesRegex(ValueError, 'missing='):
+            symbols.verify(self.symbol_table(symbols.EXPECTED - {symbols.PREFIX + 'stop'}))
+    def test_native_symbols_undefined(self):
+        with self.assertRaises(ValueError):
+            symbols.verify(self.symbol_table(symbols.EXPECTED).replace('DEFAULT 12', 'DEFAULT UND'))
     def test_alignment(self):
         self.assertEqual(elf.verify(' LOAD 0x004000 0x008000 0x008000 0x100 0x100 R E 0x4000'),1)
     def test_small_alignment(self):

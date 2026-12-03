@@ -4,7 +4,7 @@ import java.io.IOException;
 import java.util.Objects;
 
 /** Incremental RFC 1035 TCP framing; one bounded buffer per connection.
- * Transport independent. Not connected to the production VPN yet. */
+ * Transport independent; used by the production TCP VPN adapter. */
 public final class TcpDnsFraming {
     public interface Receiver { void accept(byte[] message) throws IOException; }
     private final int maximum;
