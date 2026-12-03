@@ -15,3 +15,8 @@
 - Candidate 1.6.2/24 : MTU partagée, validation des checksums UDP IPv4/IPv6 et de l'en-tête IPv4, régressions ciblées. Les décisions de filtrage DNS et le moteur Rust du correctif 1.6.1 sont conservés.
 - Ordre de validation distante : CI du correctif 1.6.1, puis CI de la candidate 1.6.2 et recette TUN sur Android. Aucun push, merge ni publication.
 - Validations locales de la candidate : 175882 assertions Java, 17 tests Python, 7 tests Rust, 48 échanges JNI, RustSec sans avis avec `--deny unsound`, quatre ABI, assemblages et Lint. Détails et empreintes dans AUDIT-1.6.2.md. Patch cumulatif et ZIP source testés sur la base Git indiquée.
+
+## Consolidation 1.6.2 — vérification distante
+
+- Les deux branches Codex sont présentes sur GitHub. Les CI manuelles 47016031732 (correctif 1.6.1) et 47016603575 (candidate 1.6.2) ont réussi ; les logs RustSec ne contiennent plus les neuf avis heapless. APK 1.6.2 Codex vérifié, 2443645 octets, SHA256 `fc6844d0c1e55282f457f4ac47dd47b596087eb5d6d1d14b0853a2885dde0ac4`.
+- Consolidation locale basée sur `1d01857a67c60dc94a95089cb979c93d4b19d832` : contrôles UDP des sources, diagnostics fragments IPv6, 276312 assertions Java, 17 Python, politique RustSec stricte et déclenchement CI sur les branches de préparation. Aucun changement de versionCode ou de publication. Voir `AUDIT-1.6.2-CONSOLIDATION.md` pour preuves, limites, procédure et artefacts. La nouvelle CI et la recette physique restent à effectuer avant la 1.6.3.

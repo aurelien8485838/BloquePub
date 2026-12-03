@@ -2,7 +2,7 @@ name: Android CI — Pépouze
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, codex/preparation-1.6.2, codex/validation-1.6.1]
     tags: ['v*']
   pull_request:
 permissions:
@@ -25,7 +25,7 @@ jobs:
           cargo +1.93.1 install cargo-audit --version '=0.23.0' --locked
           cargo +1.93.1 audit --version
       - name: Scan committed Rust lockfile
-        run: cargo +1.93.1 audit --deny unsound --file experimental/smoltcp/Cargo.lock
+        run: cargo +1.93.1 audit --deny warnings --file experimental/smoltcp/Cargo.lock
   host-test:
     runs-on: ubuntu-latest
     timeout-minutes: 20

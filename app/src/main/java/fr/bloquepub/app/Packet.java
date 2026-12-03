@@ -3,6 +3,7 @@ import java.util.Arrays;
 /** UDP DNS packets on the two virtual resolver addresses, without IP fragmentation. */
 public final class Packet {
     static final int MTU = 1500;
+    static final int BAD_HEADER = -1, FRAGMENT = -2;
     public static final byte[] SERVER={10,(byte)231,0,2};
     public static final byte[] SERVER6={(byte)0xfd,0x42,0x42,0x50,0,0,0,0,0,0,0,0,0,0,0,2};
     public final byte[] source,query; public final int port; public final boolean ipv6;
@@ -18,7 +19,7 @@ public final class Packet {
         }
         else return null;
         if(total!=n||total<h+8)return null;
-        for(int i=0;i<server.length;i++)if(b[dst+i]!=server[i])return null;
+        for(int i=0;i<server.length;i++)if(b[dst+i]!=server[i]||b[src+i]!=(i==server.length-1?(byte)1:server[i]))return null;
         int len=Dns.u16(b,h+4);if(Dns.u16(b,h)==0||Dns.u16(b,h+2)!=53||len<8||h+len!=total)return null;
         // IPv4 permits an omitted UDP checksum. IPv6 requires a valid checksum.
         int udpChecksum = Dns.u16(b, h + 6);
@@ -32,20 +33,27 @@ public final class Packet {
         return new Packet(Arrays.copyOfRange(b,src,src+server.length),Dns.u16(b,h),Arrays.copyOfRange(b,h+8,h+len),v==6);
     }
     /** Only padding options and atomic fragments. No routing, security headers,
-     * unknown options, jumbograms or reassembly. Negative return means reject. */
+     * unknown options, jumbograms or reassembly. Negative return means reject.
+     * protocol -1 walks the same bounded chain for diagnostics only. */
     static int ipv6Transport(byte[] b,int n,int protocol){
-        if(b==null||n<40||n>b.length||n>MTU||(b[0]&0xf0)!=0x60||40+Dns.u16(b,4)!=n)return -1;
+        if(b==null||n<40||n>b.length||n>MTU||(b[0]&0xf0)!=0x60||40+Dns.u16(b,4)!=n)return BAD_HEADER;
         int next=b[6]&255,h=40;boolean fragment=false,dest=false;
         for(int count=0;next!=protocol;count++){
-            if(count>=3||h+8>n)return -1;
+            if(next!=0&&next!=44&&next!=60)return protocol==-1? h:BAD_HEADER;
+            if(count>=3||h+8>n)return BAD_HEADER;
             int following=b[h]&255;
-            if(next==44){if(fragment||dest||b[h+1]!=0||Dns.u16(b,h+2)!=0)return -1;fragment=true;h+=8;}
-            else if(next==0||next==60){
-                if(next==0&&h!=40||next==60&&dest)return -1;
+            if(next==44){
+                if(fragment||dest||b[h+1]!=0)return BAD_HEADER;
+                int field=Dns.u16(b,h+2);
+                if((field&6)!=0)return BAD_HEADER;
+                if((field&0xfff9)!=0)return FRAGMENT;
+                fragment=true;h+=8;
+            }else{
+                if(next==0&&h!=40||next==60&&dest)return BAD_HEADER;
                 if(next==60)dest=true;
-                int end=h+8*((b[h+1]&255)+1);if(end>n)return -1;
-                int pos=h+2;while(pos<end){int kind=b[pos++]&255;if(kind==0)continue;if(kind!=1||pos>=end)return -1;int size=b[pos++]&255;if(size>end-pos)return -1;for(int j=0;j<size;j++)if(b[pos+j]!=0)return -1;pos+=size;}h=end;
-            }else return -1;
+                int end=h+8*((b[h+1]&255)+1);if(end>n)return BAD_HEADER;
+                int pos=h+2;while(pos<end){int kind=b[pos++]&255;if(kind==0)continue;if(kind!=1||pos>=end)return BAD_HEADER;int size=b[pos++]&255;if(size>end-pos)return BAD_HEADER;for(int j=0;j<size;j++)if(b[pos+j]!=0)return BAD_HEADER;pos+=size;}h=end;
+            }
             next=following;
         }
         return h;
