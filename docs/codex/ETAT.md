@@ -90,3 +90,10 @@ Base distante `b6d30b27096c4a400d09ae6c649f524da0187a89`, CI 47198320019 réussi
 
 ## Candidate 1.9.5/34 — continuité DNS
 Base locale 1.9.4 non encore retrouvée sur GitHub ; dernière référence distante validée 1.9.3 `b6d30b27096c4a400d09ae6c649f524da0187a89`. Le watchdog ne ferme plus un tunnel fonctionnel pour panne amont prolongée ; état DNS perturbé partagé par l'accueil et la notification, y compris si TCP est dégradé. 108 assertions JVM supplémentaires et un test Python statique (135 tests au total), contrôles locaux réussis. CI des versions 1.9.4 et 1.9.5, essais physiques de panne DNS/portail captif et intégrité Maven nécessaires. Aucun push, publication verrouillée. Voir AUDIT-1.9.5.md.
+
+## 1.9.6 — candidate locale partielle
+
+Base distante confirmée cdec05872e63b84c646e225ceedd0f070be4d93c (CI 47218076680 success). Optimisation du parsing des domaines nus, tests différentiels et benchmark JVM ; version 1.9.6/35. Voir AUDIT-1.9.6.md. Validation Android, comparaison intégrale du tree, A-006/A-019 et chantier Maven toujours ouverts. Pas de publication ni passage à 1.9.7.
+
+### 1.9.6/35 — lot 2 local
+Préfiltre exact des longueurs de suffixes pendant la construction de Packed ; 20024 assertions différentielles supplémentaires, suites locales réussies. ABBA JVM synthétique : 56 845 640 → 36 191 992 octets alloués, médiane 310,1305 → 257,2545 ms, payload inchangé. Pas de mesure de pic vivant ou PSS. A-006 reste ouvert ; A-007 DNS/cache puis A-019 et Maven indépendant restent à traiter. Aucun push, aucune CI nouvelle revendiquée.

@@ -36,6 +36,26 @@ public final class RuleStagingTest {
             // Compaction keeps the old exact decisions without changing source sets.
             Set<String> d=new HashSet<>(Arrays.asList("example.net","a.example.net","b.a.example.net","é.example.org"));Set<String> a=new HashSet<>(Arrays.asList("safe.example.net","x.safe.example.net"));
             FilterIndex f=new FilterIndex(d,a);ok(d.size()==4&&a.size()==2);ok(f.denyCount()==2&&f.allowCount()==1);ok(f.blocked("b.a.example.net"));ok(!f.blocked("x.safe.example.net"));ok(f.blocked("é.example.org"));
+            // Same-length unrelated rules must never cause a false parent match.
+            Set<String> mixed=new HashSet<>(Arrays.asList("example.net","unrelated.org","a.example.net","b.a.example.net","c.unrelated.net","é.example.org","x.é.example.org","other.org","foo.other.org","a..other.org","end.",""));
+            Set<String> exceptions=new HashSet<>(Arrays.asList("safe.example.net","x.safe.example.net","é.example.org"));
+            FilterIndex exact=new FilterIndex(mixed,exceptions);
+            for(String q:mixed){ok(exact.blocked(q)==CompactIndexTest.old(q,mixed,exceptions));ok(exact.blocked("sub."+q)==CompactIndexTest.old("sub."+q,mixed,exceptions));}
+            Random random=new Random(1962);
+            for(int round=0;round<100;round++){
+                Set<String> deny=new HashSet<>(),allow=new HashSet<>();
+                for(int k=0;k<200;k++){
+                    String parent="d"+random.nextInt(50)+".example.net";
+                    String rule=random.nextBoolean()?parent:"sub"+random.nextInt(10)+"."+parent;
+                    (random.nextInt(5)==0?allow:deny).add(rule);
+                }
+                FilterIndex current=new FilterIndex(deny,allow);
+                for(int k=0;k<200;k++){
+                    String parent="d"+random.nextInt(60)+".example.net";
+                    String q=random.nextBoolean()?parent:"sub"+random.nextInt(10)+"."+parent;
+                    ok(current.blocked(q)==CompactIndexTest.old(q,deny,allow));
+                }
+            }
             System.out.println("Rule staging and peak-memory construction: "+checks+" assertions OK");
         }finally{for(File f:Objects.requireNonNull(dir.listFiles()))f.delete();dir.delete();}
     }
