@@ -230,6 +230,28 @@ class Evidence(unittest.TestCase):
         self.assertEqual(m.git_evidence(repo.as_uri(), sha, 'crate'),
                          {'LICENSE-MIT': b'old license', 'crate/Cargo.toml': b'[package]'})
 
+    def test_reviewed_exact_evidence_only(self):
+        from unittest.mock import patch
+        key, repo = next(iter(m.UPSTREAM_GAPS.items()))
+        rec = dict(zip(('name', 'version', 'lock_sha256'), key))
+        rec.update(repository=repo, source_revision={'commit': 'a'*40, 'path_in_vcs': 'crate'},
+                   evidence_status='missing_declaration_or_text', manifest_sha256='b'*64,
+                   license='MIT OR Apache-2.0')
+        manifest = ('[package]\nname = "'+key[0]+'"\nversion = "'+key[1]+'"\nlicense = "'+rec['license']+'"\nrepository = "'+repo+'"\n').encode()
+        blobs = {'LICENSE-MIT': b'mit', 'LICENSE-APACHE': b'apache', 'crate/Cargo.toml': manifest}
+        reviewed = {f: rec[f] for f in ('repository', 'source_revision', 'manifest_sha256', 'license')}
+        reviewed['files'] = {k: m.digest(v) for k,v in blobs.items()}
+        with patch.object(m, 'REVIEWED_UPSTREAM', {key: reviewed}):
+            self.assertTrue(m.reviewed_upstream(rec, blobs))
+            for field, value in [('version','wrong'), ('lock_sha256','0'*64), ('manifest_sha256','0'*64), ('source_revision',{'commit':'c'*40,'path_in_vcs':'crate'}), ('license','MIT')]:
+                self.assertFalse(m.reviewed_upstream(dict(rec, **{field:value}), blobs))
+            for changed in [dict(blobs, **{'LICENSE-MIT':b'changed'}), {k:v for k,v in blobs.items() if k != 'LICENSE-APACHE'}, dict(blobs, NOTICE=b'extra')]:
+                self.assertFalse(m.reviewed_upstream(rec, changed))
+            m.supplement(rec, self.root, lambda *args: blobs)
+            self.assertEqual(rec['evidence_status'], 'review_required')
+            self.assertEqual(rec['upstream_evidence']['status'], 'documentary_match')
+
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

@@ -27,6 +27,27 @@ UPSTREAM_GAPS = {
     ('jni-sys-macros', '0.4.1', '38c0b942f458fe50cdac086d2f946512305e5631e720728f2a61aabcd47a6264'):
         'https://github.com/jni-rs/jni-sys',
 }
+# Reviewed documentary evidence from CI 47173198844; no legal approval.
+REVIEWED_UPSTREAM = {('defmt', '0.3.101', '4deef977660e373c458df605a913d4ab121db0ccd18d1ad6976dff7d37cddb53'): {'repository': 'https://github.com/knurling-rs/defmt',
+                                                                                            'source_revision': {'commit': '719491ca3529abd07205165b9b10e4d988552bc2',
+                                                                                                                'path_in_vcs': 'defmt-03'},
+                                                                                            'manifest_sha256': '608a6297bfaae9d75da619f9fe16731ed202cb232723966f49647465960fdba1',
+                                                                                            'license': 'MIT '
+                                                                                                       'OR '
+                                                                                                       'Apache-2.0',
+                                                                                            'files': {'LICENSE-APACHE': '8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90',
+                                                                                                      'LICENSE-MIT': '2710a622a896bba67356913d4d0492cab5465f61b2ecce6d880aeb483834fb50',
+                                                                                                      'defmt-03/Cargo.toml': 'ff924d68bb45e8fa203bdc955894aa59c1faeb42669ccca411cd5f20871eb080'}},
+ ('jni-sys-macros', '0.4.1', '38c0b942f458fe50cdac086d2f946512305e5631e720728f2a61aabcd47a6264'): {'repository': 'https://github.com/jni-rs/jni-sys',
+                                                                                                   'source_revision': {'commit': '64d77b7a5f119d7b55b4e2c169a4668067ff59e6',
+                                                                                                                       'path_in_vcs': 'jni-sys-macros'},
+                                                                                                   'manifest_sha256': 'b5a9f66e6501e17d0e790fecffa657df060b1bc41ac4d5f8cb5d7388098326a4',
+                                                                                                   'license': 'MIT '
+                                                                                                              'OR '
+                                                                                                              'Apache-2.0',
+                                                                                                   'files': {'LICENSE-APACHE': 'c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08',
+                                                                                                             'LICENSE-MIT': '1d85bd754b04ceec93e98e890edd1fa3c6a22e81bcb32135806beeccefa51cd1',
+                                                                                                             'jni-sys-macros/Cargo.toml': '6501ef93eff9b37ab65ec846bd06992d79cc28d8ef1f02f13b0488ff441ed90a'}}}
 NOTICE = re.compile(r'^(?:licen[cs]e|copying|copyright|notice|unlicense|authors)(?:$|[._-])', re.I)
 
 
@@ -153,6 +174,24 @@ def git_evidence(repo, revision, package_path):
         return result
 
 
+def reviewed_upstream(record, data):
+    """Accept only the exact reviewed archive identity, provenance and documents."""
+    key = (record['name'], record['version'], record['lock_sha256'])
+    expected = REVIEWED_UPSTREAM.get(key)
+    if not expected or any(record.get(field) != expected[field] for field in
+                           ('repository', 'source_revision', 'manifest_sha256', 'license')):
+        return False
+    if {path: digest(blob) for path, blob in data.items()} != expected['files']:
+        return False
+    path = expected['source_revision']['path_in_vcs'] + '/Cargo.toml'
+    try:
+        package = tomllib.loads(data[path].decode('utf-8'))['package']
+        return all(package.get(field) == record.get(field) for field in
+                   ('name', 'version', 'license', 'repository'))
+    except (KeyError, ValueError, UnicodeError, AttributeError):
+        return False
+
+
 def supplement(record, destination, fetch):
     key = (record['name'], record['version'], record['lock_sha256'])
     repo = UPSTREAM_GAPS.get(key)
@@ -171,11 +210,14 @@ def supplement(record, destination, fetch):
                           'sha256': digest(blob), 'bytes': len(blob)})
         record['upstream_evidence'] = {'repository': repo, **origin, 'files': files,
                                        'status': 'human_review_required'}
+        if reviewed_upstream(record, data):
+            record['upstream_evidence']['status'] = 'documentary_match'
+            record['evidence_status'] = 'review_required'
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         record['upstream_evidence'] = {'repository': repo, **origin,
                                        'status': 'fetch_failed', 'error_type': type(exc).__name__}
-    # Deliberately do not change the original missing-text status: a human must
-    # establish that the upstream licence applies to this exact crate.
+    # Only an exact reviewed match clears the documentary gap; legal approval
+    # remains false in the report, and publication remains locked.
 
 
 def inspect_archive(archive, key, expected, destination):

@@ -77,3 +77,6 @@ CI 47147196302 du commit `512628f566b921c8d9269d46f1210aef203d63a8` : 7 jobs act
 ## 1.9.2 — preuves de licence, premier résultat réel
 
 Branche `codex/audit-licences-1.9.2`, commit `f58da70a02882475d47d5fddd6ac8ad56a73e948`, [CI 47170381416](https://github.com/aurelien8485838/Pepouze/actions/runs/47170381416) : sept jobs techniques réussis, licence échouée sur deux lacunes (`defmt 0.3.101`, `jni-sys-macros 0.4.1`), artefact 15758092061. OSV 129 composants, 0 affecté. Complément local : provenance VCS issue des archives vérifiées, récupération Git ciblée de la révision exacte pour ces deux identités, cinq tests supplémentaires (21 collecteur), aucune approbation automatique. CI réseau et examen humain nécessaires. Dépôt renommé Pepouze ; URL de mise à jour applicatives anciennes à corriger séparément. Version 1.9.2/31 inchangée, pas de publication, pas de push ni fusion.
+
+### Complément documentaire licences (1.9.2)
+Base ee6dce9a9b0ce59c4cc24e4cecf97b2976178f6d. Les deux lacunes defmt et jni-sys-macros disposent désormais de preuves amont exactes examinées et épinglées. Validation technique documentaire locale uniquement (22 tests + rejeu des blobs CI). CI attendue, autorisation juridique false, publication verrouillée. Migration des URL Pepouze toujours à traiter.
