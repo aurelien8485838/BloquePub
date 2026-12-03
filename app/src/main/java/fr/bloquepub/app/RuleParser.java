@@ -30,6 +30,14 @@ public final class RuleParser {
         if(s.startsWith("@@||")&&s.endsWith("^")){add(a,s.substring(4,s.length()-1));return;}
         if(s.startsWith("||")&&s.endsWith("^")){add(d,s.substring(2,s.length()-1));return;}
         int comment=s.indexOf('#');if(comment>=0)s=s.substring(0,comment).trim();
+        // The default Java regex \s matches these six ASCII characters only.
+        // A single token needs neither a regex nor a temporary String array.
+        boolean multi=false;
+        for(int i=0;i<s.length();i++){
+            char ch=s.charAt(i);
+            if(ch==' '||ch=='\t'||ch=='\n'||ch=='\r'||ch=='\f'||ch=='\u000b'){multi=true;break;}
+        }
+        if(!multi){add(d,s);return;}
         String[] fields=s.split("\\s+");
         if(fields.length>1&&(fields[0].equals("0.0.0.0")||fields[0].equals("127.0.0.1")||fields[0].equals("::")||fields[0].equals("::1"))){for(int i=1;i<fields.length;i++)add(d,fields[i]);}
         else if(fields.length==1)add(d,s);
