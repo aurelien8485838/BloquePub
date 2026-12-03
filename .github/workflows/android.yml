@@ -2,7 +2,7 @@ name: Android CI — Pépouze
 on:
   workflow_dispatch:
   push:
-    branches: [main, codex/preparation-1.6.2, codex/preparation-1.6.3, codex/preparation-1.6.4, codex/preparation-1.7.0, codex/preparation-1.8.0, codex/preparation-1.9.0, codex/preparation-1.9.1, codex/preparation-1.9.2, codex/validation-1.6.1]
+    branches: [main, codex/preparation-1.6.2, codex/preparation-1.6.3, codex/preparation-1.6.4, codex/preparation-1.7.0, codex/preparation-1.8.0, codex/preparation-1.9.0, codex/preparation-1.9.1, codex/preparation-1.9.2, codex/audit-licences-1.9.2, codex/validation-1.6.1]
     tags: ['v*']
   pull_request:
 permissions:
@@ -26,6 +26,31 @@ jobs:
           cargo +1.93.1 audit --version
       - name: Scan committed Rust lockfile
         run: cargo +1.93.1 audit --deny warnings --file experimental/smoltcp/Cargo.lock
+  license-evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Test licence evidence collector
+        run: python3 scripts/test-rust-licences.py
+      - run: rustup toolchain install 1.93.1 --profile minimal
+      - name: Collect exact locked crate licence evidence per Android target
+        run: |
+          set -euo pipefail
+          mkdir -p licence-metadata
+          cargo +1.93.1 fetch --locked --manifest-path experimental/smoltcp/Cargo.toml
+          for target in aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android; do
+            cargo +1.93.1 metadata --locked --offline --format-version 1 --manifest-path experimental/smoltcp/Cargo.toml --filter-platform "$target" > "licence-metadata/$target.json"
+          done
+          python3 scripts/collect-rust-licences.py experimental/smoltcp/Cargo.lock licence-metadata "${CARGO_HOME:-$HOME/.cargo}/registry/cache" licence-evidence
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: Rust-licence-evidence
+          path: licence-evidence/
+          if-no-files-found: warn
   host-test:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -177,7 +202,7 @@ jobs:
   release:
     # Publication disabled for development builds; enable only after validation.
     if: ${{ false }} # 1.4.1: hard lock; unified device validation pending
-    needs: [android-build, dependency-audit]
+    needs: [android-build, dependency-audit, license-evidence]
     runs-on: ubuntu-latest
     permissions:
       contents: write

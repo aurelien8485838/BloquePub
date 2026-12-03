@@ -69,3 +69,7 @@
 ## Candidate expérimentale 1.9.2/31
 
 Base distante 1.9.1 `949a1a7d34f750f1da9024531abe1e29a52b30b7` vérifiée, CI 47113141832 échouée sur Maven (12 composants / 48 avis). Consolidation des lots 1–5 et 18 versions de classpath épinglées ; 351187 assertions Java, 110 tests Python locaux. CI de la candidate et scan OSV réel attendus. Licences, revue restante et essais physiques ouverts. Pas de RC, pas de publication, voir AUDIT-1.9.2.md.
+
+## 1.9.2 compilée — complément d'audit licences
+
+CI 47147196302 du commit `512628f566b921c8d9269d46f1210aef203d63a8` : 7 jobs actifs réussis ; 351187 assertions Java, 110 tests Python, 7 tests Rust, 48 échanges JNI, 11 symboles JNI de production par ABI, 0 avis OSV sur 129 composants, aucun avis RustSec affiché, Lint 0 erreur et 4 avertissements historiques par variante. APK vérifié de 2373917 octets, artefact 15747791666. Verrou Cargo extrait de 15747721207 et identique au ZIP source. Le complément local ajoute une collecte de preuves par cible et archive `.crate`, avec tests simulés. Pas de changement versionName/versionCode ou moteur ; job indépendant `license-evidence`, release toujours verrouillée. Voir `docs/AUDIT-LICENCES.md`. Relecture distante impossible dans cette session : contrôler le HEAD et l'application avant push. La validation juridique, l'exécution réelle du job, l'intégrité Maven et la recette physique restent ouvertes.
