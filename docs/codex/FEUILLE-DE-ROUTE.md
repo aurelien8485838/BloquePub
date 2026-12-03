@@ -35,3 +35,5 @@ Puis étudier un bilan local à la demande : lanceur et navigateur par défaut, 
 ## 1.9.6 — optimisation mesurée (en cours)
 
 Candidate partielle : parsing des lignes simples (A-007). Avant clôture : mesurer les listes réelles, pics de reconstruction et coexistence des index (A-006), allocations DNS/cache et UI, CPU/réveils (A-019), CI et recette physique comparative. Traiter séparément les empreintes Maven avec preuves indépendantes, sans approbation automatique. Voir AUDIT-1.9.6.md. Publication verrouillée.
+
+Lot 2 : préfiltre de longueurs pendant construction de l'index, benchmark ABBA et régressions différentielles réussis localement. Mesurer coexistence et pic réel, listes denses, DNS/cache et A-019 ; ne pas assimiler allocations cumulées et PSS. Voir AUDIT-1.9.6.md.

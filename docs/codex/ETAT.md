@@ -94,3 +94,6 @@ Base locale 1.9.4 non encore retrouvée sur GitHub ; dernière référence dista
 ## 1.9.6 — candidate locale partielle
 
 Base distante confirmée cdec05872e63b84c646e225ceedd0f070be4d93c (CI 47218076680 success). Optimisation du parsing des domaines nus, tests différentiels et benchmark JVM ; version 1.9.6/35. Voir AUDIT-1.9.6.md. Validation Android, comparaison intégrale du tree, A-006/A-019 et chantier Maven toujours ouverts. Pas de publication ni passage à 1.9.7.
+
+### 1.9.6/35 — lot 2 local
+Préfiltre exact des longueurs de suffixes pendant la construction de Packed ; 20024 assertions différentielles supplémentaires, suites locales réussies. ABBA JVM synthétique : 56 845 640 → 36 191 992 octets alloués, médiane 310,1305 → 257,2545 ms, payload inchangé. Pas de mesure de pic vivant ou PSS. A-006 reste ouvert ; A-007 DNS/cache puis A-019 et Maven indépendant restent à traiter. Aucun push, aucune CI nouvelle revendiquée.
