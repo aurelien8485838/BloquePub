@@ -1,4 +1,4 @@
-# Pépouze 1.9.4 — Récupération VPN bornée, développement non diffusable
+# Pépouze 1.9.5 — Continuité DNS, développement non diffusable
 
 Bloqueur DNS Android gratuit, sans root ni compte. Projet Java 17, Android API 26 minimum, compileSdk et targetSdk 35. Le VPN local route seulement les adresses DNS virtuelles; le trafic restant passe normalement par le réseau. Les requêtes DNS autorisées sont transmises via HTTPS à Cloudflare, puis Google en secours; ces fournisseurs voient les requêtes. GitHub reçoit les requêtes de mise à jour et AdGuard les requêtes de téléchargement des filtres. Pépouze n'intègre aucune télémétrie ni journal de domaines.
 
@@ -96,3 +96,6 @@ Dépôt canonique `aurelien8485838/Pepouze`. Le paquet Android, le nom technique
 
 ## Récupération VPN 1.9.4
 Deux tentatives de reconstruction (1 puis 2 secondes de temporisation), même si la première reconstruction échoue. La fermeture du tunnel peut laisser Android reprendre une connexion non filtrée selon ses réglages ; la protection permanente n’est pas garantie. Recette sur appareil requise.
+
+## Continuité DNS 1.9.5
+Une panne prolongée du résolveur ne ferme plus le tunnel. Les refus locaux restent possibles et les requêtes autorisées réessaient selon le circuit borné existant. Une panne TUN réelle conserve la récupération 1.9.4. La reprise physique et les portails captifs doivent être testés.

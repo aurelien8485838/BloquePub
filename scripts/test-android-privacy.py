@@ -154,4 +154,15 @@ class PrivacyPolicy(unittest.TestCase):
         s=(JAVA/'DnsVpn.java').read_text().split('void tunnelFailed(',1)[1].split('private volatile boolean stopping',1)[0]
         self.assertIn('recovering=true;updateTunnelNotification(R.string.protection_reconnecting);MAIN.postDelayed(recover',s)
 
+    def test_dns_outage_does_not_close_tun(self):
+        s=(JAVA/'DnsVpn.java').read_text()
+        watchdog=s.split('private final Runnable watchdog=',1)[1].split('// All tunnel transitions',1)[0]
+        self.assertIn('r.prolongedOutage()',watchdog)
+        self.assertIn('refreshTunnelNotification()',watchdog)
+        self.assertNotIn('tunnelFailed(',watchdog)
+        self.assertNotIn('closeTunnel(',watchdog)
+        self.assertIn('case DNS_OUTAGE: message=R.string.dns_outage',s)
+        self.assertIn('case DNS_OUTAGE_UDP_ONLY: message=R.string.dns_outage_udp_only',s)
+        self.assertIn('active=false;dnsOutage=false;resolver=null',s)
+
 if __name__ == '__main__': unittest.main(verbosity=2)

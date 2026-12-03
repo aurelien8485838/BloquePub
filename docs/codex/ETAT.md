@@ -87,3 +87,6 @@ Base `28b8189bd4595455469791a074f9dbe73b29668c`, CI 47193928719 : huit jobs acti
 
 ## Candidate 1.9.4/33 — récupération VPN
 Base distante `b6d30b27096c4a400d09ae6c649f524da0187a89`, CI 47198320019 réussie (8 jobs actifs). Correctif local : budget borné également sur échec de reconstruction, démarrages dupliqués sans remise à zéro, annulation à l’arrêt et à la révocation. 108 assertions JVM supplémentaires et un test statique Android. CI et recette physique requises ; politique de panne DNS prolongée inchangée. Audit Maven sur branche séparée, publication verrouillée. Voir AUDIT-1.9.4.md.
+
+## Candidate 1.9.5/34 — continuité DNS
+Base locale 1.9.4 non encore retrouvée sur GitHub ; dernière référence distante validée 1.9.3 `b6d30b27096c4a400d09ae6c649f524da0187a89`. Le watchdog ne ferme plus un tunnel fonctionnel pour panne amont prolongée ; état DNS perturbé partagé par l'accueil et la notification, y compris si TCP est dégradé. 108 assertions JVM supplémentaires et un test Python statique (135 tests au total), contrôles locaux réussis. CI des versions 1.9.4 et 1.9.5, essais physiques de panne DNS/portail captif et intégrité Maven nécessaires. Aucun push, publication verrouillée. Voir AUDIT-1.9.5.md.

@@ -12,6 +12,7 @@ import java.util.concurrent.*;
 public final class DnsVpn extends VpnService {
     static volatile boolean active=false;
     static volatile boolean recovering=false;
+    static volatile boolean dnsOutage=false;
     static volatile TcpHealth tcpHealth=new TcpHealth();
     static { tcpHealth.stop(); }
     static volatile NetworkDiagnostics diagnostics=new NetworkDiagnostics();
@@ -24,9 +25,9 @@ public final class DnsVpn extends VpnService {
     private final Runnable watchdog=new Runnable(){public void run(){
         if(stopping||tun==null)return;
         Resolver r=resolver;
-        if(r!=null&&r.prolongedOutage()){
-            tunnelFailed(generation,"Résolveurs DNS indisponibles");return;
-        }
+        // An upstream outage is not a broken TUN. Keep local filtering and bounded retries.
+        boolean outage=r!=null&&r.prolongedOutage();
+        if(dnsOutage!=outage){dnsOutage=outage;refreshTunnelNotification();}
         if(r!=null&&!r.isHealthy())healthySince=SystemClock.elapsedRealtime();
         if(r!=null&&r.isHealthy()&&SystemClock.elapsedRealtime()-healthySince>=60000)recovery.reset();
         MAIN.postDelayed(this,5000);
@@ -75,11 +76,24 @@ public final class DnsVpn extends VpnService {
     }
     private Notification tunnelNotification(int message){return new Notification.Builder(this,"vpn").setSmallIcon(R.drawable.ic_pepouze_notification).setContentTitle(getString(R.string.app_name)).setContentText(getString(message)).setOngoing(true).setContentIntent(Notifications.main(this)).addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel,getString(R.string.brand_stop),PendingIntent.getService(this,1,new Intent(this,DnsVpn.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT)).build()).build();}
     private void tcpReady(long token,TcpHealth health,int family){
-        health.ready(family);MAIN.post(()->{if(generation==token&&active&&health.state()==TcpHealth.State.READY)updateTunnelNotification(R.string.brand_notification);});
+        health.ready(family);MAIN.post(()->{if(generation==token&&active&&health.state()==TcpHealth.State.READY)refreshTunnelNotification();});
     }
     private void degradeTcp(long token,TcpHealth health){
         if(!health.fail())return;
-        MAIN.post(()->{if(generation==token&&active){if(tcpWorkers!=null)tcpWorkers.shutdownNow();updateTunnelNotification(R.string.tcp_degraded);}});
+        MAIN.post(()->{if(generation==token&&active){if(tcpWorkers!=null)tcpWorkers.shutdownNow();refreshTunnelNotification();}});
+    }
+    private void refreshTunnelNotification(){
+        if(!active||stopping)return;
+        TcpHealth.State tcp=tcpHealth.state();
+        int message;
+        switch(HomeUiState.resolve(active,recovering,tcp,false,dnsOutage)){
+            case DNS_OUTAGE_UDP_ONLY: message=R.string.dns_outage_udp_only;break;
+            case DNS_OUTAGE: message=R.string.dns_outage;break;
+            case DEGRADED: message=R.string.tcp_degraded;break;
+            case ACTIVE: message=R.string.brand_notification;break;
+            default: message=R.string.tcp_starting;
+        }
+        updateTunnelNotification(message);
     }
     private void updateTunnelNotification(int message){NotificationManager nm=getSystemService(NotificationManager.class);if(nm!=null)try{nm.notify(1,tunnelNotification(message));}catch(SecurityException ignored){}}
     private int startTunnel(boolean retry){
@@ -139,6 +153,6 @@ public final class DnsVpn extends VpnService {
         synchronized(out){if(generation!=token)return;try{out.write(p.response(r));}catch(IOException e){MAIN.post(()->tunnelFailed(token,"Écriture du tunnel interrompue"));}}
     }
     @Override public void onRevoke(){stopping=true;MAIN.post(()->{recovering=false;MAIN.removeCallbacks(recover);closeTunnel();stopSelf();});super.onRevoke();}
-    private void closeTunnel(){MAIN.removeCallbacks(watchdog);generation++;tcpHealth.stop();active=false;resolver=null;if(workers!=null)workers.shutdownNow();if(tcpWorkers!=null)tcpWorkers.shutdownNow();tcpWorkers=null;if(reader!=null)reader.interrupt();if(tun!=null)try{tun.close();}catch(IOException ignored){}tun=null;workers=null;reader=null;}
+    private void closeTunnel(){MAIN.removeCallbacks(watchdog);generation++;tcpHealth.stop();active=false;dnsOutage=false;resolver=null;if(workers!=null)workers.shutdownNow();if(tcpWorkers!=null)tcpWorkers.shutdownNow();tcpWorkers=null;if(reader!=null)reader.interrupt();if(tun!=null)try{tun.close();}catch(IOException ignored){}tun=null;workers=null;reader=null;}
     @Override public void onDestroy(){recovering=false;stopping=true;MAIN.removeCallbacks(recover);unwatchNetwork();closeTunnel();stopForeground(true);super.onDestroy();}
 }

@@ -96,7 +96,7 @@ public final class MainActivity extends Activity {
         android.content.SharedPreferences prefs=getSharedPreferences("bp",0);
         long t=prefs.getLong("filters",0);String error=prefs.getString("vpn_error","");
         TcpHealth.State tcp=DnsVpn.tcpHealth.state();
-        HomeUiState state=HomeUiState.resolve(active,recovering,tcp,!error.isEmpty());
+        HomeUiState state=HomeUiState.resolve(active,recovering,tcp,!error.isEmpty(),DnsVpn.dnsOutage);
         // Mint is reserved for a READY tunnel; labels and mascots also identify each state.
         boolean full=state.full();
         int bg=full?R.color.pepouze_primarycontainer:R.color.pepouze_surface;
@@ -106,6 +106,8 @@ public final class MainActivity extends Activity {
         int title,description,mascotId;
         switch(state){
             case ACTIVE: title=R.string.protection_active;description=R.string.brand_active_detail;mascotId=R.drawable.pepouze_happy;break;
+            case DNS_OUTAGE_UDP_ONLY: title=R.string.dns_outage_udp_only;description=R.string.dns_outage_udp_detail;mascotId=R.drawable.pepouze_error;break;
+            case DNS_OUTAGE: title=R.string.dns_outage;description=R.string.dns_outage_detail;mascotId=R.drawable.pepouze_error;break;
             case DEGRADED: title=R.string.tcp_degraded;description=R.string.tcp_degraded_detail;mascotId=R.drawable.pepouze_error;break;
             case INCIDENT: title=R.string.error_title;description=R.string.brand_error_detail;mascotId=R.drawable.pepouze_error;break;
             case STARTING: title=R.string.tcp_starting;description=R.string.ui_starting_detail;mascotId=R.drawable.pepouze_pause;break;

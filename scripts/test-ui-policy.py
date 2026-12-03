@@ -101,7 +101,7 @@ class UiPolicy(unittest.TestCase):
         self.assertIn('settings.setExpanded(b.getBoolean("settings_open"))',s)
     def test_ready_only_mint_and_noncolor_state(self):
         s=source('MainActivity')
-        for marker in ('HomeUiState.resolve(active,recovering,tcp,!error.isEmpty())','boolean full=state.full()','full?R.color.pepouze_primarycontainer:R.color.pepouze_surface','state.warning()?R.color.pepouze_error','case DEGRADED: title=R.string.tcp_degraded','case INCIDENT: title=R.string.error_title','case TRANSITION: title=R.string.ui_transition','setIfChanged(status,title)'):
+        for marker in ('HomeUiState.resolve(active,recovering,tcp,!error.isEmpty(),DnsVpn.dnsOutage)','boolean full=state.full()','full?R.color.pepouze_primarycontainer:R.color.pepouze_surface','state.warning()?R.color.pepouze_error','case DNS_OUTAGE: title=R.string.dns_outage','case DNS_OUTAGE_UDP_ONLY: title=R.string.dns_outage_udp_only','case DEGRADED: title=R.string.tcp_degraded','case INCIDENT: title=R.string.error_title','case TRANSITION: title=R.string.ui_transition','setIfChanged(status,title)'):
             self.assertIn(marker,s)
     def test_home_counter_and_limit(self):
         s=source('MainActivity')

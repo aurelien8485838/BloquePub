@@ -2,6 +2,10 @@
 <resources xmlns:tools="http://schemas.android.com/tools" tools:locale="fr">
     <string name="protection_active">Filtrage DNS actif</string>
     <string name="protection_reconnecting">Reconnexion…</string>
+    <string name="dns_outage">Résolution DNS perturbée</string>
+    <string name="dns_outage_detail">Le filtre local reste actif pour les requêtes prises en charge. Certains sites peuvent être inaccessibles. Les nouvelles requêtes DNS autorisées permettent de réessayer automatiquement. Vous pouvez mettre le filtrage en pause si nécessaire.</string>
+    <string name="dns_outage_udp_only">DNS perturbé · UDP uniquement</string>
+    <string name="dns_outage_udp_detail">La résolution DNS est perturbée et le moteur TCP est indisponible. Le filtrage local UDP reste actif. Faites une pause puis réactivez le filtrage pour réessayer le moteur TCP.</string>
     <string name="protection_inactive">Filtrage inactif</string>
     <string name="filters_initial">Filtres intégrés / actualisation à effectuer</string>
     <string name="filters_date">Filtres : %1$s</string>

@@ -9,7 +9,12 @@ public final class RecoveryTest {
  public static void main(String[] args)throws Exception{
  byte[] q=NetworkTest.query();AtomicLong clock=new AtomicLong();AtomicInteger calls=new AtomicInteger();AtomicBoolean down=new AtomicBoolean(true);
  Resolver r=new Resolver(x->{calls.incrementAndGet();if(down.get())throw new IOException();return NetworkTest.answer(x,10);},clock::get);
- for(int i=0;i<3;i++)fails(r,q);ok(calls.get()==3);for(int i=0;i<20;i++)fails(r,q);ok(calls.get()==3);ok(!r.isHealthy());ok(!r.prolongedOutage());clock.set(5000);fails(r,q);ok(calls.get()==4);clock.set(30000);ok(r.prolongedOutage());down.set(false);r.resolve(q);ok(r.isHealthy());ok(!r.prolongedOutage());ok(calls.get()==5);r.resolve(q);ok(calls.get()==5);r.networkChanged();r.resolve(q);ok(calls.get()==6);
+ for(int i=0;i<3;i++)fails(r,q);ok(calls.get()==3);for(int i=0;i<20;i++)fails(r,q);ok(calls.get()==3);ok(!r.isHealthy());ok(!r.prolongedOutage());clock.set(5000);fails(r,q);ok(calls.get()==4);clock.set(30000);ok(r.prolongedOutage());// Even during a prolonged upstream outage a denied domain is answered locally.
+ NetworkDiagnostics stats=new NetworkDiagnostics();
+ int before=calls.get();
+ for(int channel:new int[]{NetworkDiagnostics.UDP4,NetworkDiagnostics.UDP6,NetworkDiagnostics.TCP4,NetworkDiagnostics.TCP6}){
+ byte[] denied=DnsPolicy.resolve(q,name->true,r,stats,channel,clock::get);ok((denied[3]&15)==3);ok(calls.get()==before);ok(r.prolongedOutage());}
+ down.set(false);r.resolve(q);ok(r.isHealthy());ok(!r.prolongedOutage());ok(calls.get()==5);r.resolve(q);ok(calls.get()==5);r.networkChanged();r.resolve(q);ok(calls.get()==6);
  DnsCache c=new DnsCache(2,8192,clock::get);c.put(q,NetworkTest.answer(q,2));clock.incrementAndGet();ok(DnsCache.u32(c.get(q),q.length+6)==1);clock.addAndGet(1000);ok(c.get(q)==null);c.put(q,NetworkTest.answer(q,0x80000000L));ok(c.size()==0);c.put(q,NetworkTest.answer(q,10));clock.decrementAndGet();ok(c.get(q)==null);
  // Cache lookup borrows the query only during get; stored keys remain independent.
  byte[] original=NetworkTest.query();byte[] mutable=original.clone();DnsCache keys=new DnsCache(2,8192,clock::get);
