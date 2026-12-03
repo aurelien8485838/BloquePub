@@ -1,4 +1,8 @@
-# Prototype isolé smoltcp
+# Moteur TCP smoltcp et historique du prototype
+
+L'APK universel embarque la bibliothèque native construite à partir de ce répertoire via la CI. Pour le moteur courant, utiliser le Cargo.lock versionné et les commandes `--locked` du workflow Android, qui fait aussi tourner les tests JNI. La section suivante décrit l'état initial de l'étude.
+
+## Prototype isolé — historique
 
 Version d'étude épinglée à 0.12.0, pas une recommandation de version de production. Vérifier les avis RustSec et la version maintenue avant adoption. Licence amont 0BSD. Aucun code Rust n'est incorporé à l'APK. Aucun binaire natif n'est livré.
 
