@@ -8,18 +8,15 @@ final class Rules {
     static final String URL="https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt";
     static final class Snapshot {
         final FilterIndex index;
-        Snapshot(Set<String>d,Set<String>a){index=new FilterIndex(d,a);}
+        Snapshot(Set<String>d,Set<String>a){this(new FilterIndex(d,a));}
+        Snapshot(FilterIndex index){this.index=index;}
         boolean blocked(String name){return index.blocked(name);}
     }
     static volatile Snapshot snapshot=new Snapshot(Collections.emptySet(),Collections.emptySet());
-    static final int MAX=RuleParser.MAX_BYTES;
     private static Snapshot build(Context c,RuleParser.Parsed downloaded)throws IOException{
         RuleParser.Parsed builtIn=RuleParser.parseBoth(c.getAssets().open("domains.txt"));
-        Set<String>d=new HashSet<>(builtIn.deny),a=new HashSet<>(builtIn.allow);
-        if(downloaded!=null){d.addAll(downloaded.deny);a.addAll(downloaded.allow);}
         String user=c.getSharedPreferences("bp",0).getString("exceptions","");
-        for(String s:user.split("[\\s,;]+")){String normalized=RuleParser.domain(s);if(normalized!=null)a.add(normalized);}
-        return new Snapshot(d,a);
+        return new Snapshot((downloaded==null?builtIn:downloaded).mergeForIndex(builtIn,user));
     }
     static synchronized void load(Context c)throws IOException{
         File f=new File(c.getFilesDir(),"rules.txt");AtomicFile store=new AtomicFile(f);
@@ -34,20 +31,23 @@ final class Rules {
     }
     private static final Object REFRESH_LOCK=new Object();
     static void refresh(Context c)throws IOException{synchronized(REFRESH_LOCK){
-        javax.net.ssl.HttpsURLConnection con=Net.get(URL,false);byte[] bytes;
-        try{bytes=Net.read(con.getInputStream(),MAX);}finally{con.disconnect();}
-        RuleParser.Parsed parsed=RuleParser.downloaded(new ByteArrayInputStream(bytes));
-        if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
-        synchronized(Rules.class){
-            // Prepare the full replacement before changing the on-disk list or live index.
-            Snapshot next=build(c,parsed);
+        // A private, bounded staging file replaces the full in-memory download.
+        try(RuleStaging staged=new RuleStaging(c.getCacheDir())){
+            javax.net.ssl.HttpsURLConnection con=Net.get(URL,false);
+            try{staged.receive(con.getInputStream());}finally{con.disconnect();}
             if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
-            AtomicFile file=new AtomicFile(new File(c.getFilesDir(),"rules.txt"));
-            FileOutputStream o=file.startWrite();
-            try{o.write(bytes);if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();file.finishWrite(o);}
-            catch(IOException e){file.failWrite(o);throw e;}
-            snapshot=next;
-            c.getSharedPreferences("bp",0).edit().putLong("filters",System.currentTimeMillis()).apply();
+            synchronized(Rules.class){
+                // Serialize parsing/build with load(), but never hold this lock during HTTPS.
+                RuleParser.Parsed parsed=staged.parse();
+                Snapshot next=build(c,parsed);
+                if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+                AtomicFile file=new AtomicFile(new File(c.getFilesDir(),"rules.txt"));
+                FileOutputStream o=file.startWrite();
+                try{staged.copyTo(o);if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();file.finishWrite(o);}
+                catch(IOException|RuntimeException e){file.failWrite(o);throw e;}
+                snapshot=next;
+                c.getSharedPreferences("bp",0).edit().putLong("filters",System.currentTimeMillis()).apply();
+            }
         }
     }}
 }

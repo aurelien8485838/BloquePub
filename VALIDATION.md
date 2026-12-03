@@ -23,3 +23,7 @@ Voir docs/TEST-CENTER-1.4.3.md, AUDIT-1.4.2.md et docs/TEST-FILTRES-1.4.2.md.
 
 ## 1.5.1
 Index compact : comparaisons différentielles et benchmark JVM réussis; PSS réel et CI Android à confirmer. Rapport v2 à valider sur appareil. Publication verrouillée.
+
+## 1.5.2
+Base 1.5.1 : workflow 46998236567 réussi, 132 155 assertions Java, 8 tests Python, 7 tests Rust, 48 échanges JNI, quatre ABI, APK de 2 514 257 octets, Lint Debug/Release : 0 erreur et 4 avertissements historiques chacun.
+Nouvelle version : 134 984 assertions Java et 8 tests Python locaux réussis; benchmark de chargement sur JVM (RSS médian 116 036 contre 86 200 Kio). Compilation Android, Lint, JNI, actualisation réelle et mesures PSS sur appareil à confirmer. Publication toujours interdite.

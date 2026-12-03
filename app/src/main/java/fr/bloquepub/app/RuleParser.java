@@ -15,7 +15,14 @@ public final class RuleParser {
     }
     public static final class Parsed {
         final Set<String> deny,allow;
-        Parsed(Set<String>d,Set<String>a){deny=Collections.unmodifiableSet(d);allow=Collections.unmodifiableSet(a);}
+        private final Set<String> mutableDeny,mutableAllow;
+        Parsed(Set<String>d,Set<String>a){mutableDeny=d;mutableAllow=a;deny=Collections.unmodifiableSet(d);allow=Collections.unmodifiableSet(a);}
+        // Exclusive, unpublished accumulator used by Rules.build; no large set clone.
+        FilterIndex mergeForIndex(Parsed builtIn,String user){
+            if(builtIn!=this){mutableDeny.addAll(builtIn.deny);mutableAllow.addAll(builtIn.allow);}
+            for(String s:user.split("[\\s,;]+")){String n=domain(s);if(n!=null)mutableAllow.add(n);}
+            return new FilterIndex(deny,allow);
+        }
     }
     private static void add(Set<String> set,String s)throws IOException{String d=domain(s);if(d!=null)set.add(d);if(set.size()>MAX_RULES)throw new IOException("Trop de règles");}
     private static void line(String s,Set<String>d,Set<String>a)throws IOException{

@@ -1,9 +1,12 @@
-# Pépouze 1.5.1 — APK universel UDP + TCP, développement non diffusable
+# Pépouze 1.5.2 — APK universel UDP + TCP, développement non diffusable
 
 Bloqueur DNS Android gratuit, sans root ni compte. Projet Java 17, Android API 26 minimum, compileSdk et targetSdk 35. Le VPN local route seulement les adresses DNS virtuelles; le trafic restant passe normalement par le réseau. Les requêtes DNS autorisées sont transmises via HTTPS à Cloudflare, puis Google en secours; ces fournisseurs voient les requêtes. GitHub reçoit les requêtes de mise à jour et AdGuard les requêtes de téléchargement des filtres. Pépouze n'intègre aucune télémétrie ni journal de domaines.
 
 ## Identité Pépouze V2
 Ancien nom : BloquePub. Nouveau nom public : Pépouze, slogan « Naviguez pépouze. ». Le dépôt GitHub, les identifiants Android/JNI, la clé de signature et le contrat de fichiers de mise à jour historiques restent inchangés. Voir `docs/branding/INTEGRATION.md`.
+
+## Version 1.5.2 — réduction du pic mémoire de chargement
+Téléchargement des filtres vers un fichier temporaire privé borné à 16 Mio, validation avant remplacement atomique, fusion des règles dans les ensembles déjà analysés et compactage directement dans un tableau de références. L’index compact final et le rapport v2 sont conservés. Le téléchargement HTTPS reste hors verrou; les analyses et constructions sont sérialisées. Voir `AUDIT-1.5.2.md` et `scripts/benchmark-loading.sh`.
 
 ## Version 1.5.1 — index compact et rapport v2
 Index exact trié, stockage compact sans objet par règle retenue, diagnostics de mémoire Android, cache, percentiles bornés et catégories de paquets rejetés. Voir `AUDIT-1.5.1.md` et `docs/TEST-PERF-1.5.1.md`. Correctif cumulatif depuis 1.4.3 incluant 1.5.0.
