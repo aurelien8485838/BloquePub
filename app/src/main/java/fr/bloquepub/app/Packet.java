@@ -2,15 +2,16 @@ package fr.bloquepub.app;
 import java.util.Arrays;
 /** UDP DNS packets on the two virtual resolver addresses, without IP fragmentation. */
 public final class Packet {
+    static final int MTU = 1500;
     public static final byte[] SERVER={10,(byte)231,0,2};
     public static final byte[] SERVER6={(byte)0xfd,0x42,0x42,0x50,0,0,0,0,0,0,0,0,0,0,0,2};
     public final byte[] source,query; public final int port; public final boolean ipv6;
     private Packet(byte[] s,int p,byte[] q,boolean v){source=s;port=p;query=q;ipv6=v;}
     public static Packet parse(byte[] b,int n){
-        if(b==null||n<28||n>b.length)return null;
+        if(b==null||n<28||n>b.length||n>MTU)return null;
         int v=(b[0]&255)>>>4,h,total,src,dst;byte[] server;
         if(v==4){h=(b[0]&15)*4;total=Dns.u16(b,2);src=12;dst=16;server=SERVER;
-            if(h<20||h+8>n||b[9]!=17||(Dns.u16(b,6)&0x3fff)!=0)return null;
+            if(h<20||h+8>n||b[9]!=17||(Dns.u16(b,6)&0xbfff)!=0||checksum(b,0,h,0)!=0)return null;
         }else if(v==6){if(n<48)return null;h=40;total=40+Dns.u16(b,4);src=8;dst=24;server=SERVER6;
             if(total!=n)return null;
             h=ipv6Transport(b,n,17);if(h<0)return null;
@@ -19,13 +20,21 @@ public final class Packet {
         if(total!=n||total<h+8)return null;
         for(int i=0;i<server.length;i++)if(b[dst+i]!=server[i])return null;
         int len=Dns.u16(b,h+4);if(Dns.u16(b,h)==0||Dns.u16(b,h+2)!=53||len<8||h+len!=total)return null;
-        if(v==6&&Dns.u16(b,h+6)==0)return null;
+        // IPv4 permits an omitted UDP checksum. IPv6 requires a valid checksum.
+        int udpChecksum = Dns.u16(b, h + 6);
+        if (udpChecksum == 0) {
+            if (v == 6) return null;
+        } else {
+            int sum = 17 + len;
+            for (int i = src; i < dst + server.length; i += 2) sum += Dns.u16(b, i);
+            if (checksum(b, h, len, sum) != 0) return null;
+        }
         return new Packet(Arrays.copyOfRange(b,src,src+server.length),Dns.u16(b,h),Arrays.copyOfRange(b,h+8,h+len),v==6);
     }
     /** Only padding options and atomic fragments. No routing, security headers,
      * unknown options, jumbograms or reassembly. Negative return means reject. */
     static int ipv6Transport(byte[] b,int n,int protocol){
-        if(b==null||n<40||n>b.length||n>1500||(b[0]&0xf0)!=0x60||40+Dns.u16(b,4)!=n)return -1;
+        if(b==null||n<40||n>b.length||n>MTU||(b[0]&0xf0)!=0x60||40+Dns.u16(b,4)!=n)return -1;
         int next=b[6]&255,h=40;boolean fragment=false,dest=false;
         for(int count=0;next!=protocol;count++){
             if(count>=3||h+8>n)return -1;
@@ -41,7 +50,7 @@ public final class Packet {
         }
         return h;
     }
-    public int maxDnsSize(){return ipv6?1452:1472;}
+    public int maxDnsSize(){return MTU-(ipv6?48:28);}
     public byte[] response(byte[] dns){
         if(dns.length>maxDnsSize())throw new IllegalArgumentException("MTU");
         int h=ipv6?40:20,len=8+dns.length;byte[] b=new byte[h+len];int sum=17+len;

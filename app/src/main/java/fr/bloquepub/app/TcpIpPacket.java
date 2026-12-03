@@ -5,7 +5,7 @@ package fr.bloquepub.app;
 public final class TcpIpPacket {
     private TcpIpPacket() {}
     public static int family(byte[] b,int n) {
-        if(b==null||n<40||n>b.length||n>1500)return 0;
+        if(b==null||n<40||n>b.length||n>Packet.MTU)return 0;
         int v=(b[0]&255)>>>4, h,src,dst; byte[] server;
         if(v==4){h=(b[0]&15)*4;src=12;dst=16;server=Packet.SERVER;
             if(h!=20||Dns.u16(b,2)!=n||b[9]!=6||(Dns.u16(b,6)&0xbfff)!=0||Packet.checksum(b,0,h,0)!=0)return 0;

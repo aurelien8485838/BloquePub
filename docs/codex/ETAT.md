@@ -8,3 +8,10 @@
 - Prochain jalon : vérifier la CI du correctif après autorisation de l'intégrer à GitHub, puis développer la 1.6.2 selon FEUILLE-DE-ROUTE.md. La publication officielle reste verrouillée. Aucun push, merge ni test physique pendant cette session.
 - Référence physique : Redmi Note 14 Pro 5G API36 arm64. 1.4.3 PSS diagnostic 177,22 Mio / rapport 172,85 Mio ; 1.5.1 114,56 /132,60 Mio, 198577 domaines et 11 exceptions, index 4794322 octets, 119 UDP4, 0 échec, 0 blocage dans cette campagne, latence moyenne 39 ms, 9 HIT/110 MISS, 18 PASS internes, 48 JNI synthétiques, DoH A/AAAA hors tunnel. TCP/IPv6 réels, blocage explicite 1.5.1+, endurance 24h et objectifs RAM restent à valider.
 - Les détails historiques, protocoles et limites se trouvent dans HISTORIQUE.md. Mettre à jour ce fichier à chaque jalon, sans effacer les preuves antérieures.
+
+## Candidate 1.6.2 en préparation locale
+
+- Worktree `/workspace/Pepouze-1.6.2`, branche `codex/preparation-1.6.2`, HEAD Git `60dde2099acbfca7a2f6b6d26fac3000894bfee3`. Les changements de la candidate et de sa base corrigée sont livrés ensemble dans le patch cumulatif. Le worktree de validation 1.6.1 est conservé séparément.
+- Candidate 1.6.2/24 : MTU partagée, validation des checksums UDP IPv4/IPv6 et de l'en-tête IPv4, régressions ciblées. Les décisions de filtrage DNS et le moteur Rust du correctif 1.6.1 sont conservés.
+- Ordre de validation distante : CI du correctif 1.6.1, puis CI de la candidate 1.6.2 et recette TUN sur Android. Aucun push, merge ni publication.
+- Validations locales de la candidate : 175882 assertions Java, 17 tests Python, 7 tests Rust, 48 échanges JNI, RustSec sans avis avec `--deny unsound`, quatre ABI, assemblages et Lint. Détails et empreintes dans AUDIT-1.6.2.md. Patch cumulatif et ZIP source testés sur la base Git indiquée.

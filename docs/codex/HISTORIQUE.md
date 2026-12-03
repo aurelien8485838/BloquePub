@@ -101,3 +101,7 @@ git push
 La 1.6.1/23 est sur main au commit `60dde2099acbfca7a2f6b6d26fac3000894bfee3`. CI [47010175038](https://github.com/aurelien8485838/BloquePub/actions/runs/47010175038) verte, release ignorée. RustSec a exécuté le scan et autorisé neuf avertissements `unsound` concernant heapless 0.8.0. Signature debug v2, alignement, SHA-256 de l'APK, quatre ABI et Lint ont été confirmés à partir des artefacts. La correction est préparée sur la branche locale `codex/validation-1.6.1` avec smoltcp 0.13.1, heapless 0.9.4, Rust 1.93.1 et un contrôle bloquant `--deny unsound`. Voir AUDIT-1.6.1.md pour les vérifications et ETAT.md pour la reprise.
 
 Validation locale du correctif : 7 tests Rust, 48 échanges DNS JNI, 175776 assertions Java, 17 tests Python, 4 builds NDK et assemblage Gradle des deux variantes. RustSec sur le verrou corrigé ne signale aucun avis avec `--deny unsound`. La CI corrigée et la recette VPN physique restent à effectuer.
+
+## 12. Candidate locale 1.6.2
+
+La reprise a confirmé que main est toujours à `60dde2099acbfca7a2f6b6d26fac3000894bfee3`. La candidate 1.6.2/24 est isolée du correctif 1.6.1 pour conserver les deux jalons. Les contrôles UDP d'entrée et leur recette sont détaillés dans AUDIT-1.6.2.md.

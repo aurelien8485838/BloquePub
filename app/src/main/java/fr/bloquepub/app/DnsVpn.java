@@ -80,7 +80,7 @@ public final class DnsVpn extends VpnService {
         startForeground(1,tunnelNotification(R.string.tcp_starting));
         try{
             if(VpnService.prepare(this)!=null)throw new IOException("Autorisation VPN nécessaire");
-            Builder b=new Builder().setSession(getString(R.string.app_name)).setMtu(1500).setBlocking(true).addAddress("10.231.0.1",32).addDnsServer("10.231.0.2").addRoute("10.231.0.2",32).addAddress("fd42:4250::1",128).addDnsServer("fd42:4250::2").addRoute("fd42:4250::2",128);
+            Builder b=new Builder().setSession(getString(R.string.app_name)).setMtu(Packet.MTU).setBlocking(true).addAddress("10.231.0.1",32).addDnsServer("10.231.0.2").addRoute("10.231.0.2",32).addAddress("fd42:4250::1",128).addDnsServer("fd42:4250::2").addRoute("fd42:4250::2",128);
             // Own HTTPS requests use the physical network and its DNS, not the tunnel.
             b.addDisallowedApplication(getPackageName());
             for(String pkg:getSharedPreferences("bp",0).getStringSet("excluded_apps",java.util.Collections.emptySet())) {
@@ -101,7 +101,7 @@ public final class DnsVpn extends VpnService {
     private void loop(ParcelFileDescriptor fd,ThreadPoolExecutor pool,ThreadPoolExecutor tcpPool,long token,Resolver localResolver,NetworkDiagnostics stats,TcpHealth health){
         TcpVpnWorker tcp4=null,tcp6=null;
         try{
-            Rules.load(this);if(generation!=token)return;FileInputStream in=new FileInputStream(fd.getFileDescriptor());FileOutputStream out=new FileOutputStream(fd.getFileDescriptor());byte[] buf=new byte[1501];
+            Rules.load(this);if(generation!=token)return;FileInputStream in=new FileInputStream(fd.getFileDescriptor());FileOutputStream out=new FileOutputStream(fd.getFileDescriptor());byte[] buf=new byte[Packet.MTU + 1];
             try{
                 TcpVpnWorker.Send output=packet->{synchronized(out){if(generation==token&&health.running())out.write(packet);}};
                 java.util.function.Consumer<Throwable> failure=e->degradeTcp(token,health);
@@ -109,7 +109,7 @@ public final class DnsVpn extends VpnService {
                 tcp6=new TcpVpnWorker(6,MultiTcpTransport.nativeEngine(),tcpPool,q->resolveDns(q,localResolver,stats,NetworkDiagnostics.TCP6),output,()->generation==token&&health.running(),failure,SystemClock::elapsedRealtime,stats,()->tcpReady(token,health,6));
             }catch(RuntimeException|LinkageError e){degradeTcp(token,health);}
             while(generation==token&&!Thread.currentThread().isInterrupted()){
-                int n=in.read(buf);if(n<0)break;if(n>1500){stats.invalidPacket(PacketReason.SIZE);continue;}
+                int n=in.read(buf);if(n<0)break;if(n>Packet.MTU){stats.invalidPacket(PacketReason.SIZE);continue;}
                 int family=TcpIpPacket.family(buf,n);if(family!=0){TcpVpnWorker w=family==4?tcp4:tcp6;if(!health.running()||w==null){stats.dropped(NetworkDiagnostics.channel(true,family));}else w.offer(buf,n);continue;}
                 Packet p=Packet.parse(buf,n);if(p==null){stats.invalidPacket(PacketReason.classify(buf,n));continue;}Dns.Question q=Dns.question(p.query);if(q==null){stats.invalidPacket(PacketReason.DNS_INVALID);continue;}
                 final int channel=NetworkDiagnostics.channel(false,p.ipv6?6:4);
