@@ -97,3 +97,6 @@ Base distante confirmée cdec05872e63b84c646e225ceedd0f070be4d93c (CI 4721807668
 
 ### 1.9.6/35 — lot 2 local
 Préfiltre exact des longueurs de suffixes pendant la construction de Packed ; 20024 assertions différentielles supplémentaires, suites locales réussies. ABBA JVM synthétique : 56 845 640 → 36 191 992 octets alloués, médiane 310,1305 → 257,2545 ms, payload inchangé. Pas de mesure de pic vivant ou PSS. A-006 reste ouvert ; A-007 DNS/cache puis A-019 et Maven indépendant restent à traiter. Aucun push, aucune CI nouvelle revendiquée.
+
+### 1.9.6/35 — lot 3 local
+Cache DNS : évite le parsing sur hit exact, sans changement TTL/LRU ni validation des misses. 20 003 cas de régression supplémentaires, suites Java et contrôles Python réussis ; benchmark JVM 184 → 56 octets/hit. Voir AUDIT-1.9.6.md. Base ZIP lot2, distant non revérifié ; aucune publication. CI et mesures Android, profil mixte et A-006/A-019 restent ouverts.
