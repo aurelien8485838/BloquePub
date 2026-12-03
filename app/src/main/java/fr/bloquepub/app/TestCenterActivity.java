@@ -17,7 +17,8 @@ public final class TestCenterActivity extends Activity {
     private static final String[] MANUAL={"Navigation Wi-Fi", "Navigation données mobiles", "UDP IPv4 via application externe", "UDP IPv6 via application externe", "TCP IPv4 via application externe", "TCP IPv6 via application externe", "Exceptions de domaines", "Exclusion d’applications", "Bascule Wi-Fi / mobile", "Mode avion puis reprise", "Veille 30 min", "Redémarrage du téléphone", "Actualisation des filtres", "Comparaison publicités sans / avec VPN", "Endurance 24 h et batterie", "Repli UDP après panne TCP réelle", "Installation / mise à jour avec signature compatible"};
     private static final String[] CHOICES={"Non testé", "Réussi (déclaré)", "Échec (déclaré)", "Non applicable"};
     private final Spinner[] manual=new Spinner[MANUAL.length];
-    private TextView result,probeStatus;
+    private TextView result,probeStatus,enduranceStatus;
+    private EnduranceProbe endurance(){return ((PepouzeApp)getApplication()).enduranceProbe();}
     private MemoryProbe probe(){return ((PepouzeApp)getApplication()).memoryProbe();}
     private Button run,share,save,cancel,copy;
     private CheckBox network;
@@ -44,6 +45,15 @@ public final class TestCenterActivity extends Activity {
         probeStatus=text(l,probe().status(),14);
         button(l,getString(R.string.memory_probe_start),()->{if(running)return;probe().arm();probeStatus.setText(probe().status());});
         button(l,getString(R.string.memory_probe_status),()->probeStatus.setText(probe().status()));
+        text(l,getString(R.string.endurance_title),22);
+        text(l,getString(R.string.endurance_help),14);
+        endurance().load();enduranceStatus=text(l,endurance().status(),14);
+        button(l,getString(R.string.endurance_30),()->startEndurance(30));
+        button(l,getString(R.string.endurance_120),()->startEndurance(120));
+        button(l,getString(R.string.endurance_1440),()->startEndurance(1440));
+        button(l,getString(R.string.endurance_stop),()->{endurance().stop();enduranceStatus.setText(endurance().status());});
+        button(l,getString(R.string.memory_probe_status),()->enduranceStatus.setText(endurance().status()));
+        button(l,getString(R.string.endurance_clear),()->{endurance().clear();enduranceStatus.setText(endurance().status());});
         text(l,"Recette réelle sur le téléphone",22);
         text(l,"Les sockets de Pépouze ne traversent pas son VPN. Pour tester le tunnel, utilisez une autre application non exclue (par exemple Termux avec dnsutils). Ne désactivez pas une protection indispensable pour effectuer un test.",14);
         text(l,"Dans Termux, VPN actif :\n dig +notcp +time=5 +tries=1 @10.231.0.2 example.com A\n dig +tcp +time=5 +tries=1 @10.231.0.2 example.com A\n dig -6 +notcp +time=5 +tries=1 @fd42:4250::2 example.com AAAA\n dig -6 +tcp +time=5 +tries=1 @fd42:4250::2 example.com AAAA\n Répétez avec doubleclick.net : NXDOMAIN attendu si bloqué par les règles courantes. Vérifiez les compteurs correspondants. Une exception peut modifier le résultat.",14);
@@ -55,6 +65,7 @@ public final class TestCenterActivity extends Activity {
         if(state!=null){automatic=state.getString("automatic",automatic);result.setText(automatic);pendingExport=state.getString("pending");network.setChecked(state.getBoolean("network"));int[] values=state.getIntArray("manual");if(values!=null)for(int i=0;i<Math.min(values.length,manual.length);i++)manual[i].setSelection(values[i]);notes.setText(state.getString("notes",""));}
         captureBaseline();
     }
+    private void startEndurance(int minutes){if(running||!endurance().start(minutes)){Toast.makeText(this,R.string.endurance_busy,Toast.LENGTH_SHORT).show();return;}enduranceStatus.setText(endurance().status());}
     private void captureBaseline(){startStats=DnsVpn.diagnostics;startSnapshot=startStats.snapshot();startAt=SystemClock.elapsedRealtime();startBattery=battery();}
     private int battery(){BatteryManager b=getSystemService(BatteryManager.class);int v=b==null?-1:b.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);return v>=0&&v<=100?v:-1;}
     private String connectivity(){try{ConnectivityManager c=getSystemService(ConnectivityManager.class);Network n=c==null?null:c.getActiveNetwork();NetworkCapabilities x=n==null?null:c.getNetworkCapabilities(n);if(x==null)return "indisponible";return "Wi-Fi="+x.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)+", mobile="+x.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)+", VPN="+x.hasTransport(NetworkCapabilities.TRANSPORT_VPN)+", validé="+x.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)+", DNS privé actif="+privateDns(c,n);}catch(RuntimeException e){return "indisponible";}}
@@ -77,10 +88,10 @@ public final class TestCenterActivity extends Activity {
         b.append("\n").append(automatic).append("\nCOMPTEURS RÉELS (passifs, cumulés depuis le dernier tunnel)\n");NetworkDiagnostics d=DnsVpn.diagnostics;NetworkDiagnostics.Snapshot end=d.snapshot();boolean same=d==startStats;
         b.append("Même instance de tunnel depuis le début de l’observation: ").append(same).append("\nDurée observation ms: ").append(SystemClock.elapsedRealtime()-startAt).append("\nBatterie début/fin (%): ").append(startBattery).append(" / ").append(battery()).append(" (non attribuable à Pépouze seul)\nPSS actuel Kio: ").append(Debug.getPss()).append("\n").append(memoryDetails()).append("\n").append(end.details()).append("\n");
         String[] channels={"UDP4","UDP6","TCP4","TCP6"};for(int i=0;i<4;i++){long[] x=end.rows[i];b.append(channels[i]).append(" total=").append(x[0]).append(" bloquées=").append(x[1]).append(" échecs=").append(x[2]).append(" moyenne_ms=").append(x[0]==0?"N/A":end.mean(i)).append(" max_ms=").append(x[4]).append(" rejets=").append(x[5]).append(" pertes=").append(x[6]);if(same)b.append(" delta_total=").append(x[0]-startSnapshot.rows[i][0]).append(" delta_blocages=").append(x[1]-startSnapshot.rows[i][1]);b.append('\n');}
-        b.append("\n").append(probe().report()).append("\n");
+        b.append("\n").append(probe().report()).append("\n").append(endurance().report()).append("\n");
         b.append("Sessions TCP v4/v6: ").append(Arrays.toString(end.sessions)).append("\nPaquets invalides/non pris en charge: ").append(end.invalidPackets).append("\n\nRECETTE MANUELLE (déclarations utilisateur, non vérifiées automatiquement)\n");for(int i=0;i<MANUAL.length;i++)b.append(MANUAL[i]).append(" : ").append(CHOICES[manual[i].getSelectedItemPosition()]).append('\n');b.append("Observations : ").append(notes.getText()).append("\n\nLIMITES : les tests internes ne traversent pas le TUN; les compteurs passifs ne prouvent pas à eux seuls un échange précis. Aucun taux de blocage réel ni garantie 100 %. Pas de journal de navigation.\n");return b.toString();}
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putString("automatic",running?"Campagne interrompue par recréation de l’écran; relancer.\n":automatic);out.putString("pending",pendingExport);out.putBoolean("network",network.isChecked());int[] a=new int[manual.length];for(int i=0;i<a.length;i++)a[i]=manual[i].getSelectedItemPosition();out.putIntArray("manual",a);out.putString("notes",notes.getText().toString());}
     @Override protected void onActivityResult(int request,int code,Intent data){super.onActivityResult(request,code,data);if(request==EXPORT){String value=pendingExport;pendingExport=null;if(code==RESULT_OK&&data!=null&&data.getData()!=null&&value!=null){try(OutputStream out=getContentResolver().openOutputStream(data.getData())){if(out==null)throw new IOException();out.write(value.getBytes(StandardCharsets.UTF_8));Toast.makeText(this,"Rapport enregistré",Toast.LENGTH_SHORT).show();}catch(IOException|RuntimeException e){Toast.makeText(this,"Échec de l’enregistrement",Toast.LENGTH_LONG).show();}}}}
-    @Override protected void onResume(){super.onResume();if(probeStatus!=null)probeStatus.setText(probe().status());}
+    @Override protected void onResume(){super.onResume();if(probeStatus!=null)probeStatus.setText(probe().status());if(enduranceStatus!=null)enduranceStatus.setText(endurance().status());}
     @Override protected void onDestroy(){Thread t=worker;if(t!=null)t.interrupt();super.onDestroy();}
 }

@@ -7,7 +7,9 @@ import android.os.Bundle;
 /** Tracks visible Pépouze activities; no activity is retained by the sampler. */
 public final class PepouzeApp extends Application implements Application.ActivityLifecycleCallbacks {
     private MemoryProbe memoryProbe;
-    @Override public void onCreate(){super.onCreate();memoryProbe=new MemoryProbe();registerActivityLifecycleCallbacks(this);}
+    private EnduranceProbe enduranceProbe;
+    @Override public void onCreate(){super.onCreate();memoryProbe=new MemoryProbe();enduranceProbe=new EnduranceProbe(this);registerActivityLifecycleCallbacks(this);}
+    EnduranceProbe enduranceProbe(){return enduranceProbe;}
     MemoryProbe memoryProbe(){return memoryProbe;}
     @Override public void onActivityStarted(Activity a){memoryProbe.started();}
     @Override public void onActivityStopped(Activity a){memoryProbe.stopped();}

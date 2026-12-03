@@ -38,4 +38,12 @@
     <string name="memory_probe_help">Lancez la mesure, attendez que le statut indique Prêt (actualisez le statut), appuyez sur Accueil et revenez après au moins 20 secondes. Aucun échantillonnage continu. Le VPN peut rester actif.</string>
     <string name="memory_probe_start">Préparer la mesure comparative</string>
     <string name="memory_probe_status">Actualiser le statut de la mesure</string>
+    <string name="endurance_title">Endurance et ressources</string>
+    <string name="endurance_help">Campagne passive, sans requête de test ni maintien forcé du téléphone éveillé. Un seul rapport local est conservé; une nouvelle campagne le remplace. Activez le VPN si vous souhaitez tester la protection. Revenez exporter le rapport; Android peut différer ou interrompre les mesures. Comparez deux campagnes similaires avec et sans VPN.</string>
+    <string name="endurance_30">Démarrer 30 minutes</string>
+    <string name="endurance_120">Démarrer 2 heures</string>
+    <string name="endurance_1440">Démarrer 24 heures</string>
+    <string name="endurance_stop">Arrêter et terminer la campagne</string>
+    <string name="endurance_clear">Effacer le rapport local (hors campagne)</string>
+    <string name="endurance_busy">Opération ou campagne en cours</string>
 </resources>
