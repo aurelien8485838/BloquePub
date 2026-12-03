@@ -17,6 +17,8 @@
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled local DNS filtering VPN"/>
         </service>
         <service android:name=".RefreshJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
-        <provider android:name=".ApkProvider" android:authorities="${applicationId}.apk" android:exported="false" android:grantUriPermissions="true"/>
+        <provider android:name=".ApkProvider" android:authorities="${applicationId}.apk" android:exported="false" android:grantUriPermissions="false">
+            <grant-uri-permission android:path="/BloquePub.apk"/>
+        </provider>
     </application>
 </manifest>

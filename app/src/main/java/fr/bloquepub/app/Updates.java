@@ -18,7 +18,11 @@ final class Updates {
         PackageManager pm=c.getPackageManager();PackageInfo current=pm.getPackageInfo(c.getPackageName(),flags), next=pm.getPackageArchiveInfo(f.getPath(),flags);
         return next!=null&&c.getPackageName().equals(next.packageName)&&version(next)>version(current)&&!signatures(current).isEmpty()&&signatures(current).equals(signatures(next));
     }catch(Exception e){return false;}}
-    static synchronized void cleanup(Context c){File f=apk(c);if(f.exists()&&!valid(c,f))f.delete();}
+    static synchronized void cleanup(Context c){
+        // Same monitor as check(): never remove a download while it is being written.
+        new File(c.getFilesDir(),"update.part.apk").delete();
+        File f=apk(c);if(f.exists()&&!valid(c,f)&&f.delete())c.revokeUriPermission(ApkProvider.URI,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+    }
     static synchronized String check(Context c)throws Exception{
         javax.net.ssl.HttpsURLConnection con;
         try{con=Net.get(API,false);}catch(Net.HttpStatusException e){if(e.status==404)return "Aucune publication accessible";throw e;}

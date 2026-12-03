@@ -2,7 +2,7 @@ name: Android CI — Pépouze
 on:
   workflow_dispatch:
   push:
-    branches: [main, codex/preparation-1.6.2, codex/validation-1.6.1]
+    branches: [main, codex/preparation-1.6.2, codex/preparation-1.6.3, codex/validation-1.6.1]
     tags: ['v*']
   pull_request:
 permissions:
@@ -125,6 +125,7 @@ jobs:
           done
           bash scripts/test.sh
           python3 scripts/test-ci-checks.py
+          python3 scripts/test-android-privacy.py
           python3 scripts/check-branding.py
           gradle --no-daemon :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleRelease
           apk=app/build/outputs/apk/debug/app-debug.apk

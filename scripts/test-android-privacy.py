@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Source-policy regression tests (not Android instrumentation)."""
+from pathlib import Path
+import unittest
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[1]
+MAIN = ROOT / 'app/src/main'
+A = '{http://schemas.android.com/apk/res/android}'
+JAVA = MAIN / 'java/fr/bloquepub/app'
+PERMISSIONS = {'INTERNET', 'ACCESS_NETWORK_STATE', 'FOREGROUND_SERVICE',
+               'FOREGROUND_SERVICE_SPECIAL_USE', 'POST_NOTIFICATIONS',
+               'RECEIVE_BOOT_COMPLETED', 'REQUEST_INSTALL_PACKAGES'}
+DOMAINS = {'root', 'file', 'database', 'sharedpref', 'external', 'device_root',
+           'device_file', 'device_database', 'device_sharedpref'}
+
+
+def check_manifest(manifest):
+    assert {p.get(A+'name') for p in manifest.findall('uses-permission')} == {'android.permission.'+p for p in PERMISSIONS}
+    assert all(p.tag == 'uses-permission' for p in manifest if p.tag.startswith('uses-permission'))
+    assert len(manifest.findall('uses-permission')) == len(PERMISSIONS)
+    app = manifest.find('application')
+    for key, value in {'allowBackup':'false','fullBackupContent':'false',
+                       'dataExtractionRules':'@xml/data_extraction_rules',
+                       'usesCleartextTraffic':'false'}.items():
+        assert app.get(A+key) == value, key
+    expected = {'.MainActivity': ('activity','true',None),
+                '.TestCenterActivity': ('activity','false',None),
+                '.DnsVpn': ('service','true','android.permission.BIND_VPN_SERVICE'),
+                '.RefreshJob': ('service','true','android.permission.BIND_JOB_SERVICE'),
+                '.ApkProvider': ('provider','false',None)}
+    actual = {c.get(A+'name'):(c.tag,c.get(A+'exported'),c.get(A+'permission'))
+              for c in app if c.tag in {'activity','activity-alias','service','receiver','provider'}}
+    assert actual == expected
+    assert sum(c.tag in {'activity','activity-alias','service','receiver','provider'} for c in app) == len(expected)
+    assert app.get(A+'networkSecurityConfig') is None
+    assert app.get(A+'debuggable') != 'true'
+    p = app.find('provider')
+    assert p.get(A+'authorities') == '${applicationId}.apk'
+    assert p.get(A+'grantUriPermissions') == 'false'
+    assert [g.attrib for g in p.findall('grant-uri-permission')] == [{A+'path':'/BloquePub.apk'}]
+
+
+def check_backup(rules):
+    for kind in ('cloud-backup','device-transfer'):
+        node = rules.find(kind)
+        assert node is not None
+        assert not node.findall('include')
+        assert {e.get('domain') for e in node.findall('exclude') if e.get('path') == '.'} == DOMAINS
+
+
+class PrivacyPolicy(unittest.TestCase):
+    def manifest(self):
+        return ET.parse(MAIN/'AndroidManifest.xml').getroot()
+    def rules(self):
+        return ET.parse(MAIN/'res/xml/data_extraction_rules.xml').getroot()
+    def test_manifest(self):
+        check_manifest(self.manifest())
+    def test_backup(self):
+        check_backup(self.rules())
+    def test_permission_addition_rejected(self):
+        m = self.manifest(); ET.SubElement(m,'uses-permission',{A+'name':'android.permission.READ_CONTACTS'})
+        with self.assertRaises(AssertionError): check_manifest(m)
+    def test_exported_test_center_rejected(self):
+        m = self.manifest(); m.find("application/activity[@"+A+"name='.TestCenterActivity']").set(A+'exported','true')
+        with self.assertRaises(AssertionError): check_manifest(m)
+    def test_vpn_permission_removed_rejected(self):
+        m = self.manifest(); del m.find('application/service').attrib[A+'permission']
+        with self.assertRaises(AssertionError): check_manifest(m)
+    def test_broad_uri_grant_rejected(self):
+        m = self.manifest(); m.find('application/provider').set(A+'grantUriPermissions','true')
+        with self.assertRaises(AssertionError): check_manifest(m)
+    def test_prefix_grant_rejected(self):
+        m = self.manifest(); p=m.find('application/provider/grant-uri-permission'); p.attrib={A+'pathPrefix':'/'}
+        with self.assertRaises(AssertionError): check_manifest(m)
+    def test_missing_transfer_exclusion_rejected(self):
+        r=self.rules(); node=r.find('device-transfer'); node.remove(node.find("exclude[@domain='sharedpref']"))
+        with self.assertRaises(AssertionError): check_backup(r)
+    def test_cleartext_rejected(self):
+        m=self.manifest();m.find('application').set(A+'usesCleartextTraffic','true')
+        with self.assertRaises(AssertionError): check_manifest(m)
+    def test_report_state_source_contract(self):
+        s=(JAVA/'TestCenterActivity.java').read_text()
+        save=s.split('void onSaveInstanceState(Bundle out)',1)[1].split('void onActivityResult',1)[0]
+        self.assertNotIn('putString(',save)
+        for marker in ('PrivacyUi.privateInput(notes)', 'result.setSaveEnabled(false)',
+                       'getLastNonConfigurationInstance()', 'setRecentsScreenshotEnabled(false)',
+                       'PrivacyUi.copySensitive(this', 'openOutputStream(data.getData(),"wt")'):
+            self.assertIn(marker,s)
+    def test_privacy_helpers_source_contract(self):
+        s=(JAVA/'PrivacyUi.java').read_text()
+        for marker in ('setSaveEnabled(false)', 'IMPORTANT_FOR_AUTOFILL_NO',
+                       'IME_FLAG_NO_PERSONALIZED_LEARNING', 'android.content.extra.IS_SENSITIVE'):
+            self.assertIn(marker,s)
+        self.assertLess(s.index('clip.getDescription().setExtras(flags)'),s.index('clipboard.setPrimaryClip(clip)'))
+        main=(JAVA/'MainActivity.java').read_text()
+        self.assertIn('PrivacyUi.privateInput(e)',main)
+        self.assertIn('PrivacyUi.copySensitive(this',main)
+    def test_provider_read_only_source_contract(self):
+        s=(JAVA/'ApkProvider.java').read_text()
+        self.assertIn('!URI.equals(u)||!"r".equals(mode)',s)
+        self.assertIn('ParcelFileDescriptor.MODE_READ_ONLY',s)
+        self.assertEqual(s.count('throw new UnsupportedOperationException()'),3)
+
+if __name__ == '__main__': unittest.main(verbosity=2)

@@ -43,7 +43,7 @@ public final class MainActivity extends Activity {
         if(icon!=0){b.setCompoundDrawablesRelativeWithIntrinsicBounds(icon,0,0,0);b.setCompoundDrawablePadding(dp(12));}
         b.setOnClickListener(v->r.run());LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(8);l.addView(b,lp);return b;
     }
-    @Override public void onCreate(Bundle b){super.onCreate(b);Notifications.channels(this);RefreshJob.schedule(this);Context app=getApplicationContext();new Thread(()->Updates.cleanup(app)).start();
+    @Override public void onCreate(Bundle b){super.onCreate(b);if(Build.VERSION.SDK_INT>=33)setRecentsScreenshotEnabled(false);Notifications.channels(this);RefreshJob.schedule(this);Context app=getApplicationContext();new Thread(()->Updates.cleanup(app)).start();
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(getColor(R.color.pepouze_background));
         LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(dp(24),dp(24),dp(24),dp(24));scroll.addView(l);setContentView(scroll);
         logo=new ImageView(this);logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -121,9 +121,9 @@ public final class MainActivity extends Activity {
         b.append("\n\nAucun domaine ni adresse enregistré. Ce diagnostic passif ne génère pas de requête.");
         String report=b.toString();
         new AlertDialog.Builder(this).setTitle(R.string.brand_diagnostic_title).setMessage(report).setPositiveButton("Fermer",null)
-            .setNeutralButton("Copier",(d,w)->{android.content.ClipboardManager cm=getSystemService(android.content.ClipboardManager.class);if(cm!=null)cm.setPrimaryClip(ClipData.newPlainText(getString(R.string.brand_diagnostic_clip),report));}).show();
+            .setNeutralButton("Copier",(d,w)->{PrivacyUi.copySensitive(this,getString(R.string.brand_diagnostic_clip),report);}).show();
     }
-    private void exceptions(){EditText e=new EditText(this);e.setHint("exemple.fr, autre.fr");e.setText(getSharedPreferences("bp",0).getString("exceptions",""));new AlertDialog.Builder(this).setTitle("Domaines à autoriser").setView(e).setNegativeButton("Annuler",null).setPositiveButton("Enregistrer",(d,w)->{getSharedPreferences("bp",0).edit().putString("exceptions",e.getText().toString()).apply();new Thread(()->{try{Rules.load(this);}catch(Exception ignored){}}).start();}).show();}
+    private void exceptions(){EditText e=new EditText(this);PrivacyUi.privateInput(e);e.setHint("exemple.fr, autre.fr");e.setText(getSharedPreferences("bp",0).getString("exceptions",""));new AlertDialog.Builder(this).setTitle("Domaines à autoriser").setView(e).setNegativeButton("Annuler",null).setPositiveButton("Enregistrer",(d,w)->{getSharedPreferences("bp",0).edit().putString("exceptions",e.getText().toString()).apply();new Thread(()->{try{Rules.load(this);}catch(Exception ignored){}}).start();}).show();}
     private void appExceptions(){
         java.util.TreeMap<String,String> apps=new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         Intent launcher=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
