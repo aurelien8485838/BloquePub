@@ -1,6 +1,31 @@
 # Feuille de route — candidate 1.9.6
 
-Priorité : lot 14.10, puis clôture des portes ouvertes dans [le dossier courant](../VALIDATION-1.9.6.md). Les jalons ci-dessous décrivent la trajectoire historique, pas des versions à réintégrer.
+Priorité : après consolidation technique du socle 14.10, chantier 15 (centre d’audit embarqué). Les portes physiques, Maven, licences et signature du [dossier courant](../VALIDATION-1.9.6.md) restent ouvertes. Les jalons versionnés ci-dessous sont historiques, pas des versions à réintégrer.
+
+## Programme cible élargi — audit embarqué et cyberprotection
+
+Ordre de travail retenu pour la préparation : renforcer les moyens de validation, puis étudier et développer les protections élargies. La portée de la première diffusion et le numéro de version publique restent soumis à décision explicite ; ne pas promouvoir automatiquement la candidate 1.9.6/35. Toute nouvelle permission/dépendance exige justification et accord. Ne pas réintroduire de coût permanent de diagnostic ni de collecte de navigation.
+
+| Lot | Périmètre | Critère de passage |
+|---|---|---|
+| 15.1 | Modèle des résultats et format structuré | États distincts, identifiants stables, durées et scopes, JSON portable testé (socle local réalisé) |
+| 15.2 | Extension des tests fonctionnels | Filtrage, DNS, IPv4/v6, TCP et cas dégradés, résultats explicites ; aucun trafic externe sans consentement |
+| 15.3 | Mesures et benchmarks | Protocoles bornés, médiane/percentiles, conditions et unités ; aucune attribution abusive au VPN |
+| 15.4 | Diagnostics mémoire, stabilité et sécurité | Observations locales et contrôles accessibles, limites Android explicites |
+| 15.5 | Interface Audit & Diagnostic | Clair/sombre, accessibilité, progression, annulation et restauration |
+| 15.6 | Exports TXT/JSON/CSV/ZIP | Consentement explicite, schémas versionnés, UTF-8, intégrité, échecs et confidentialité testés |
+| 15.7 | Comparaison de campagnes | Compatibilité des contextes, données manquantes et comparaisons non valides signalées |
+| 15.8 | Validation du centre | Suites hôte/CI puis recette Android ; pas de régression du moteur |
+| 16 | Cyberprotection DNS | Étude puis intégration de sources de domaines malveillants ; provenance, licences, faux positifs, actualisation sûre et coût mesuré |
+| 17 | Diagnostic de sécurité Android | Bilan volontaire des applications visibles et configurations accessibles ; contrôle guidé si API indisponible ; pas de verdict d’infection sans preuve |
+| 18 | Tests embarqués de cyberprotection | Corpus synthétiques bénins, contrôles d’actualisation, exceptions et limites, rapports sans données personnelles par défaut |
+| 19 | Harmonisation UI | Interface cohérente, états et limites lisibles, branding V2 préservé |
+| 20 | Audit et optimisation finale | Non-régression, analyse de coût et clôture des portes techniques ; aucune optimisation spéculative |
+| 21 | Recette, signature et décision de publication | Mesures physiques, preuves Maven/licences, installation et signature officielles ; autorisation explicite |
+
+Le lot 16 couvre anti-phishing/smishing à l’ouverture d’un lien, malvertising, domaines malveillants et C2 connus, faux sites de mise à jour. Le lot 17 couvre les indices PUA/PUP/adware, les permissions et configurations à risque, applications visibles sans lanceur, navigateur/lanceur par défaut, accessibilité, superposition et administration ; fraude téléphonique, trojans bancaires et empreintes/certificats restent conditionnés par faisabilité et preuve de valeur. Aucun module spécialisé n’est encore livré. La section historique de protection élargie conserve ses contraintes ; son placement après 2.0 n’est plus l’ordre de préparation envisagé, sans engagement de calendrier ou de version publique.
+
+Contrat du centre : [AUDIT-EMBARQUE.md](../AUDIT-EMBARQUE.md).
 
 | Version | Objectif | Critère de passage |
 |---|---|---|

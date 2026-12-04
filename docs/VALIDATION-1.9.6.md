@@ -1,8 +1,11 @@
 # Dossier de validation — Pépouze 1.9.6 / 35
 
-État au 4 décembre 2026, lot 14.9 documentaire. Candidate non diffusable. Référence source avant ce lot : branche `codex/preparation-1.9.6`, commit `df2ec0991888fc31a81a5e83aeb33f219128a33c`. Ne pas confondre cette référence avec le futur commit intégrant ce document.
+État au 4 décembre 2026, socle 14.10 et préparation locale 15.1. Candidate non diffusable. Référence distante avant ce nouveau lot : branche `codex/preparation-1.9.6`, commit `6ee9f361e28b35ef8953ebeb3c766c9e916c0d04` (14.9). Ne pas confondre cette référence avec le futur commit intégrant ce document.
 
 ## État et preuves
+
+- Socle 14.10 : CI [61](https://github.com/aurelien8485838/Pepouze/actions/runs/47362675205), huit jobs actifs réussis, release et Maven candidat ignorés. Archive APK 15856645324 SHA-256 `d119fac7e847048c21750afd71c1a925a81fca50120e68efeaba5ea680e62660`, archive Lint 15855699944 SHA-256 `b3849f4e26151c9658272520797bef3d93a20fd0a39ec949c97226634e483170`, archive licences Rust 15854667249 SHA-256 `f74e1ddf2aca156c01a5970cb5a20fc2b1d83b71e81724f4b1840fae66f403bd` : les trois empreintes correspondent aux métadonnées GitHub. APK interne 2 374 621 octets, SHA-256 `f1c0a2025fed028b4881cecb07c4fd5db09d87aaba9505093a4ee489807a1d88` conforme au fichier d’empreinte, CRC et absence de doublons vérifiés, quatre bibliothèques natives présentes. Rapports Lint XML : 0 erreur, 4 avertissements par variante. Pas de nouvelle vérification indépendante de signature/alignement ni de manifeste fusionné dans cet environnement. Ces preuves portent sur le socle 14.9, pas sur le nouveau delta.
+- Lot 15.1 : extension du modèle `SelfTest.Report`, cinq états et trois scopes ; JSON portable testé localement. Suite JVM complète (code 0), 184 tests Python, branding et supply-chain réussis. Relecture indépendante du JSON (Python) avec caractères de contrôle et Unicode, sérialisation UTF-8 explicite du fixture. Pas d’export JSON depuis l’interface Android à ce stade ; aucun changement moteur, permission ou dépendance. CI du nouveau delta requise.
 
 - API minimale 26, cible et compilation 35, Java cible 17, package historique `fr.bloquepub.app`. APK universel arm64-v8a, armeabi-v7a, x86, x86_64.
 - CI [59](https://github.com/aurelien8485838/Pepouze/actions/runs/47358138493) : huit jobs actifs réussis, release ignorée (lot 14.7).
@@ -26,4 +29,4 @@ Protocole de mesures : `TEST-PERF-1.9.6.md` (dans docs). Voir également `VALIDA
 
 ## Suite immédiate
 
-Lot 14.10 : consolidation finale, vérification du commit intégrant 14.9, réexécution des suites disponibles, revue des artefacts et des écarts. Conserver 1.9.6 / 35 ; aucune promotion à 1.9.7 ou 2.0.0 sans décision explicite. Les validations physiques et cryptographiques restent ouvertes même si les dix passes documentaires et techniques sont réalisées.
+Le socle technique 14.10 est documenté ci-dessus ; cela ne clôture pas les portes de publication. Poursuivre le lot 15.2 après validation CI du lot 15.1, selon [le contrat du centre d’audit](AUDIT-EMBARQUE.md). Les lots de cyberprotection et de diagnostic Android sont inscrits à la feuille de route et ne sont pas livrés. Conserver 1.9.6 / 35 ; aucune promotion ou publication sans décision explicite.

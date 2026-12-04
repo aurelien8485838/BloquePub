@@ -1,16 +1,55 @@
 package fr.bloquepub.app;
+import java.io.*;
+import java.net.SocketTimeoutException;
 import java.nio.file.*;
 public final class SelfTestTest {
+    private static void require(boolean value,String label){if(!value)throw new AssertionError(label);}
     public static void main(String[] args)throws Exception{
         SelfTest.Report report=new SelfTest.Report();
         RuleParser.Parsed p=RuleParser.parseBoth(Files.newInputStream(Paths.get("app/src/main/assets/domains.txt")));
         SelfTest.offline(report,p,n->p.deny.contains(n));
         SelfTest.network(report,q->{throw new AssertionError("network must not be used");},()->0,false);
-        if(report.pass!=12||report.fail!=0||report.skip!=1)throw new AssertionError(report.text());
+        if(report.pass!=12||report.fail!=0||report.skip!=2||report.info!=1)throw new AssertionError(report.text());
+        String offline=report.json();
+        require(offline.contains("\"id\":\"FILTER-LIVE\",\"scope\":\"LIVE_SNAPSHOT\",\"status\":\"INFO\""),"live observation scope");
+        for(int type:new int[]{1,28})require(offline.contains("\"id\":\"DOH-"+type+"\",\"scope\":\"NETWORK_OUTSIDE_TUNNEL\",\"status\":\"SKIP\",\"duration_ms\":null"),"stable skipped network identity");
         SelfTest.Report n=new SelfTest.Report();SelfTest.network(n,SelfTest::answer,()->0,true);
         if(n.pass!=2||n.fail!=0)throw new AssertionError(n.text());
+        require(n.json().contains("\"id\":\"DOH-1\",\"scope\":\"NETWORK_OUTSIDE_TUNNEL\",\"status\":\"PASS\""),"network scope");
         SelfTest.Report bad=new SelfTest.Report();SelfTest.network(bad,q->new byte[0],()->0,true);
         if(bad.fail!=2)throw new AssertionError(bad.text());
-        System.out.println("Self-test runner OK: offline suite, consent gate, simulated network pass/fail");
+        SelfTest.Report escaping=new SelfTest.Report();
+        escaping.add("QUOTE",SelfTest.Status.WARN,"\"\\\n\t\r\b\f\u0000é😀");
+        String expected="{\"schema\":\"pepouze.selftest.v1\",\"summary\":{\"pass\":0,\"fail\":0,\"skip\":0,\"warn\":1,\"info\":0},\"tests\":[{\"id\":\"QUOTE\",\"scope\":\"SYNTHETIC\",\"status\":\"WARN\",\"duration_ms\":null,\"detail\":\"\\\"\\\\\\u000a\\u0009\\u000d\\u0008\\u000c\\u0000é\\ud83d\\ude00\"}]}";
+        require(escaping.json().equals(expected),"JSON escape and schema");
+        require(escaping.text().contains("1 WARN"),"text warning summary");
+        SelfTest.Report failure=new SelfTest.Report();
+        failure.check("TIMEOUT",()->{throw new SocketTimeoutException("private error detail");});
+        require(failure.fail==1&&failure.skip==0,"ordinary timeout is failure");
+        require(!failure.json().contains("private error detail"),"no exception message leakage");
+        require(failure.json().matches("(?s).*\\\"duration_ms\\\":[0-9]+,.*"),"numeric failure duration");
+        SelfTest.Report interrupted=new SelfTest.Report();
+        try{
+            interrupted.check("INTERRUPTED",()->{throw new InterruptedException("private error detail");});
+            require(Thread.currentThread().isInterrupted(),"interrupt restored");
+            interrupted.check("NOT-STARTED",()->{throw new AssertionError("must not run");});
+            require(interrupted.skip==2&&interrupted.fail==0&&interrupted.pass==0,"interruption counted as skip");
+            require(interrupted.json().contains("\"id\":\"NOT-STARTED\",\"scope\":\"SYNTHETIC\",\"status\":\"SKIP\",\"duration_ms\":null"),"not-started duration absent");
+        }finally{Thread.interrupted();}
+        SelfTest.Report io=new SelfTest.Report();
+        try{
+            io.check("INTERRUPTED-IO",()->{Thread.currentThread().interrupt();throw new InterruptedIOException();});
+            require(io.skip==1&&io.fail==0,"interrupted I/O");
+        }finally{Thread.interrupted();}
+        try{
+            io.check("INTERRUPTED-RETURN",()->{Thread.currentThread().interrupt();return "unfinished";});
+            require(io.skip==2&&io.pass==0,"interrupted return not success");
+        }finally{Thread.interrupted();}
+        try{
+            io.check("ASSERTION",()->{Thread.currentThread().interrupt();throw new AssertionError();});
+            require(io.fail==1,"assertion not hidden by cancellation");
+        }finally{Thread.interrupted();}
+        System.out.println("Self-test runner OK: offline suite, consent gate, simulated network pass/fail, structured report, scope, escaping, durations and cancellation");
+        if(args.length==1&&args[0].equals("--json")){System.out.write(escaping.json().getBytes(java.nio.charset.StandardCharsets.UTF_8));System.out.write('\n');System.out.flush();}
     }
 }

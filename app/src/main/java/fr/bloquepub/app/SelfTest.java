@@ -8,22 +8,86 @@ import java.util.function.Predicate;
 
 /** Portable, bounded diagnostics: no live rule changes, no live tunnel writes. */
 final class SelfTest {
-    enum Status { PASS, FAIL, SKIP, INFO }
+    enum Status { PASS, FAIL, SKIP, WARN, INFO }
+    enum Scope { SYNTHETIC, LIVE_SNAPSHOT, NETWORK_OUTSIDE_TUNNEL }
     interface Check { String run() throws Exception; }
     static final class Report {
-        final StringBuilder body=new StringBuilder();
-        int pass,fail,skip;
-        void add(String id,Status status,String detail){
-            if(status==Status.PASS)pass++;else if(status==Status.FAIL)fail++;else if(status==Status.SKIP)skip++;
-            body.append(id).append(" | ").append(status).append(" | ").append(detail).append('\n');
+        private static final class Entry {
+            final String id,detail;
+            final Scope scope;
+            final Status status;
+            final Long durationMs;
+            Entry(String id,Scope scope,Status status,String detail,Long durationMs){
+                this.id=id;this.scope=scope;this.status=status;this.detail=detail;this.durationMs=durationMs;
+            }
         }
-        void check(String id,Check test){
-            if(Thread.currentThread().isInterrupted()){add(id,Status.SKIP,"Annulé");return;}
+        private final List<Entry> entries=new ArrayList<>();
+        int pass,fail,skip,warn,info;
+        void add(String id,Status status,String detail){add(id,Scope.SYNTHETIC,status,detail,null);}
+        void add(String id,Scope scope,Status status,String detail){add(id,scope,status,detail,null);}
+        private void add(String id,Scope scope,Status status,String detail,Long durationMs){
+            entries.add(new Entry(id,scope,status,detail,durationMs));
+            switch(status){
+                case PASS: pass++;break;
+                case FAIL: fail++;break;
+                case SKIP: skip++;break;
+                case WARN: warn++;break;
+                case INFO: info++;break;
+            }
+        }
+        void check(String id,Check test){check(id,Scope.SYNTHETIC,test);}
+        void check(String id,Scope scope,Check test){
+            if(Thread.currentThread().isInterrupted()){add(id,scope,Status.SKIP,"Annulé");return;}
             long start=System.nanoTime();
-            try{add(id,Status.PASS,test.run()+" ("+(System.nanoTime()-start)/1000000+" ms)");}
-            catch(Exception|LinkageError|AssertionError e){add(id,Status.FAIL,e.getClass().getSimpleName());}
+            try{
+                String detail=test.run();
+                boolean cancelled=Thread.currentThread().isInterrupted();
+                add(id,scope,cancelled?Status.SKIP:Status.PASS,cancelled?"Annulé":detail,elapsed(start));
+            }catch(InterruptedException e){
+                Thread.currentThread().interrupt();
+                add(id,scope,Status.SKIP,"Annulé",elapsed(start));
+            }catch(Exception|LinkageError|AssertionError e){
+                boolean cancelled=e instanceof InterruptedIOException&&Thread.currentThread().isInterrupted();
+                add(id,scope,cancelled?Status.SKIP:Status.FAIL,cancelled?"Annulé":e.getClass().getSimpleName(),elapsed(start));
+            }
         }
-        String text(){return "Automatique : "+pass+" PASS / "+fail+" FAIL / "+skip+" SKIP\n"+body;}
+        private static long elapsed(long start){return Math.max(0L,(System.nanoTime()-start)/1000000);}
+        String text(){
+            StringBuilder b=new StringBuilder("Automatique : ").append(pass).append(" PASS / ").append(fail).append(" FAIL / ").append(skip).append(" SKIP / ").append(warn).append(" WARN / ").append(info).append(" INFO\n");
+            for(Entry e:entries){
+                b.append(e.id).append(" | ").append(e.status).append(" | ").append(e.detail);
+                if(e.durationMs!=null)b.append(" (").append(e.durationMs).append(" ms)");
+                b.append('\n');
+            }
+            return b.toString();
+        }
+        /** Versioned machine-readable core; Android metadata and export are separate. */
+        String json(){
+            StringBuilder b=new StringBuilder("{\"schema\":\"pepouze.selftest.v1\",\"summary\":{\"pass\":").append(pass)
+                .append(",\"fail\":").append(fail).append(",\"skip\":").append(skip).append(",\"warn\":").append(warn).append(",\"info\":").append(info)
+                .append("},\"tests\":[");
+            boolean first=true;
+            for(Entry e:entries){
+                if(!first)b.append(',');first=false;
+                b.append("{\"id\":");quote(b,e.id);
+                b.append(",\"scope\":");quote(b,e.scope.name());
+                b.append(",\"status\":");quote(b,e.status.name());
+                b.append(",\"duration_ms\":").append(e.durationMs==null?"null":e.durationMs.toString());
+                b.append(",\"detail\":");quote(b,e.detail);b.append('}');
+            }
+            return b.append("]}").toString();
+        }
+        private static void quote(StringBuilder b,String value){
+            b.append('"');
+            for(int i=0;i<value.length();i++){
+                char c=value.charAt(i);
+                if(c=='"'||c=='\\')b.append('\\').append(c);
+                else if(c<32||Character.isSurrogate(c)){
+                    b.append("\\u");for(int shift=12;shift>=0;shift-=4)b.append(Character.forDigit((c>>>shift)&15,16));
+                }else b.append(c);
+            }
+            b.append('"');
+        }
     }
     static void require(boolean value)throws IOException{if(!value)throw new IOException("Assertion");}
     static byte[] query(String name,int type)throws IOException{
@@ -52,11 +116,15 @@ final class SelfTest {
         r.check("CACHE-TTL",()->{long[] t={0};DnsCache cache=new DnsCache(2,4096,()->t[0]);byte[] q=query("example.com",1);cache.put(q,answer(q));require(cache.size()==1&&cache.get(q)!=null);t[0]=31000;require(cache.get(q)==null);return "Insertion, lecture et expiration";});
         r.check("TCP-FRAME",()->{byte[] q=query("example.com",1),frame=TcpDnsFraming.encode(q);TcpDnsFraming p=new TcpDnsFraming(65535);int[] n={0};for(int i=0;i<frame.length;i++)p.feed(frame,i,1,x->{require(Arrays.equals(q,x));n[0]++;});require(n[0]==1&&p.atBoundary());return "Trame fragmentée reconstituée";});
         r.check("TCP-FALLBACK",()->{TcpHealth h=new TcpHealth();h.ready(4);h.ready(6);require(h.state()==TcpHealth.State.READY&&h.fail());h.ready(4);require(h.state()==TcpHealth.State.DEGRADED&&!h.running());h.stop();require(h.state()==TcpHealth.State.STOPPED);return "Machine d’états isolée (pas une panne réelle)";});
+        if(Thread.currentThread().isInterrupted()){r.add("FILTER-LIVE",Scope.LIVE_SNAPSHOT,Status.SKIP,"Annulé");return;}
         int denied=0;for(String d:rules.deny)if(live.test(d))denied++;
-        r.add("FILTER-LIVE",Status.INFO,denied+"/"+rules.deny.size()+" domaines embarqués bloqués par l’index courant; exceptions et état du VPN peuvent expliquer les écarts");
+        r.add("FILTER-LIVE",Scope.LIVE_SNAPSHOT,Status.INFO,denied+"/"+rules.deny.size()+" domaines embarqués bloqués par l’index courant; exceptions et état du VPN peuvent expliquer les écarts");
     }
     static void network(Report r,Resolver.Upstream upstream,LongSupplier clock,boolean consent){
-        if(!consent){r.add("DOH",Status.SKIP,"Test externe non demandé");return;}
-        for(int type:new int[]{1,28})r.check("DOH-"+type,()->{byte[] q=query("example.com",type);long t=clock.getAsLong();byte[] a=upstream.resolve(q);require(Dns.validResponse(q,a)&&(a[3]&15)==0&&Dns.u16(a,6)>0);return "example.com, réponse valide, "+(clock.getAsLong()-t)+" ms; hors tunnel";});
+        for(int type:new int[]{1,28}){
+            String id="DOH-"+type;
+            if(!consent){r.add(id,Scope.NETWORK_OUTSIDE_TUNNEL,Status.SKIP,"Test externe non demandé");continue;}
+            r.check(id,Scope.NETWORK_OUTSIDE_TUNNEL,()->{byte[] q=query("example.com",type);long t=clock.getAsLong();byte[] a=upstream.resolve(q);require(Dns.validResponse(q,a)&&(a[3]&15)==0&&Dns.u16(a,6)>0);return "example.com, réponse valide, "+(clock.getAsLong()-t)+" ms; hors tunnel";});
+        }
     }
 }
