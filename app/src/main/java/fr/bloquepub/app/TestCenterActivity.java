@@ -116,6 +116,7 @@ public final class TestCenterActivity extends Activity {
             SelfTest.Report r=new SelfTest.Report();long t=SystemClock.elapsedRealtime(),cpu=Debug.threadCpuTimeNanos();long pss=Debug.getPss();
             try{RuleParser.Parsed p=RuleParser.parseBoth(getAssets().open("domains.txt"));Rules.Snapshot live=Rules.snapshot;SelfTest.offline(r,p,live::blocked);}catch(Exception|LinkageError|AssertionError e){r.add("LOCAL-SUITE",SelfTest.Status.FAIL,e.getClass().getSimpleName());}
             for(int family:new int[]{4,6})for(boolean pipeline:new boolean[]{false,true})r.check("JNI-IP"+family+(pipeline?"-PIPELINE":"-MULTI"),()->{NativeSelfTest.family(family,pipeline);return (pipeline?16:8)+" échanges natifs synthétiques sur cet appareil";});
+            SelfTest.benchmarks(r);
             SelfTest.network(r,Net::resolve,SystemClock::elapsedRealtime,consent);
             boolean cancelled=Thread.currentThread().isInterrupted();
             String output=r.text()+"Durée campagne ms : "+(SystemClock.elapsedRealtime()-t)+"\nCPU thread ms : "+(Debug.threadCpuTimeNanos()-cpu)/1000000+"\nPSS avant/après Kio : "+pss+" / "+Debug.getPss()+"\nCampagne annulée : "+cancelled+"\n";

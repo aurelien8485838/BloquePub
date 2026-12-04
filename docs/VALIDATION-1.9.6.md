@@ -31,4 +31,9 @@ Protocole de mesures : `TEST-PERF-1.9.6.md` (dans docs). Voir également `VALIDA
 
 ## Suite immédiate
 
-Le socle technique 14.10 est documenté ci-dessus ; cela ne clôture pas les portes de publication. Poursuivre le lot 15.3 après validation CI du lot 15.2, selon [le contrat du centre d’audit](AUDIT-EMBARQUE.md). Les lots de cyberprotection et de diagnostic Android sont inscrits à la feuille de route et ne sont pas livrés. Conserver 1.9.6 / 35 ; aucune promotion ou publication sans décision explicite.
+Le socle technique 14.10 est documenté ci-dessus ; cela ne clôture pas les portes de publication. Poursuivre le lot 15.4 après validation CI du lot 15.3, selon [le contrat du centre d’audit](AUDIT-EMBARQUE.md). Les lots de cyberprotection et de diagnostic Android sont inscrits à la feuille de route et ne sont pas livrés. Conserver 1.9.6 / 35 ; aucune promotion ou publication sans décision explicite.
+
+
+## Lot 15.3 — benchmarks embarqués
+
+Lot 15.3 : dix benchmarks synthétiques exécutés par le worker du centre de tests ; 256 préchauffages et 2048 mesures par contrôle, sauf index (512 domaines, 4 préchauffages et 32 mesures). Protocole 1, nanosecondes, percentiles nearest-rank, cumul des durées unitaires, résultats INFO sans seuil, FAIL si assertion, SKIP si annulation. Aucun trafic ou compteur de production. Les détails sont des chaînes clé=valeur dans le rapport v1, pas encore des métriques JSON typées. Le CPU de campagne reste global au thread, pas par benchmark. Les mesures incluent le coût de la vérification, du chronométrage et des allocations éventuelles ; pas de débit réseau ni de preuve de latence Android/TUN. Suite JVM et contrôles Python/branding/supply-chain réussis localement. CI du delta et recette Android nécessaires. Prochain : 15.4 mémoire, stabilité et sécurité.

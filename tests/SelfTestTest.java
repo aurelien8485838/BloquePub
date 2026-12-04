@@ -56,6 +56,12 @@ public final class SelfTestTest {
             io.check("ASSERTION",()->{Thread.currentThread().interrupt();throw new AssertionError();});
             require(io.fail==1,"assertion not hidden by cancellation");
         }finally{Thread.interrupted();}
+        SelfTest.Report bench=new SelfTest.Report();SelfTest.benchmarks(bench);
+        require(bench.info==10&&bench.fail==0&&bench.pass==0,"benchmark info: "+bench.text());
+        require(bench.text().contains("samples=2048")&&bench.text().contains("samples=32"),"sample counts");
+        require(SelfTest.percentile(new long[]{1,2,3,4},50)==2&&SelfTest.percentile(new long[]{1,2,3,4},99)==4,"nearest rank");
+        try{Thread.currentThread().interrupt();SelfTest.Report stopped=new SelfTest.Report();SelfTest.benchmarks(stopped);require(stopped.skip==10&&stopped.info==0,"benchmark cancellation");}finally{Thread.interrupted();}
+        SelfTest.Report badBench=new SelfTest.Report();badBench.measure("BAD",()->SelfTest.benchmark(0,1,()->{throw new IOException("private");}));require(badBench.fail==1&&!badBench.json().contains("private"),"measurement failure");
         System.out.println("Self-test runner OK: offline suite, consent gate, simulated network pass/fail, structured report, scope, escaping, durations and cancellation");
         if(args.length==1&&args[0].equals("--json")){System.out.write(escaping.json().getBytes(java.nio.charset.StandardCharsets.UTF_8));System.out.write('\n');System.out.flush();}
     }

@@ -112,3 +112,8 @@ SelfTest.Report conserve désormais des entrées structurées et produit TXT et 
 ## Lot 15.2 — extension des contrôles embarqués
 
 Base distante a975e22718eea4699f57f6b9e7b8e819e959b376 ; les sept blobs modifiés correspondent à GitHub. Dix contrôles synthétiques ajoutés à SelfTest, tests hôte de présence, réussite et annulation de chaque identifiant. Suite JVM complète, 184 tests Python, branding et supply-chain réussis. Aucun changement du moteur, de permission ou de dépendance. CI 62 du socle : sept jobs actifs réussis, android-build encore en cours lors du contrôle. CI Android du delta et recette physique requises ; cargo/SDK/NDK non disponibles localement. Prochain 15.3. Les portes de publication restent ouvertes.
+
+
+## Lot 15.3 — benchmarks embarqués
+
+Lot 15.3 : dix benchmarks synthétiques exécutés par le worker du centre de tests ; 256 préchauffages et 2048 mesures par contrôle, sauf index (512 domaines, 4 préchauffages et 32 mesures). Protocole 1, nanosecondes, percentiles nearest-rank, cumul des durées unitaires, résultats INFO sans seuil, FAIL si assertion, SKIP si annulation. Aucun trafic ou compteur de production. Les détails sont des chaînes clé=valeur dans le rapport v1, pas encore des métriques JSON typées. Le CPU de campagne reste global au thread, pas par benchmark. Les mesures incluent le coût de la vérification, du chronométrage et des allocations éventuelles ; pas de débit réseau ni de preuve de latence Android/TUN. Suite JVM et contrôles Python/branding/supply-chain réussis localement. CI du delta et recette Android nécessaires. Prochain : 15.4 mémoire, stabilité et sécurité.

@@ -36,13 +36,15 @@ final class SelfTest {
             }
         }
         void check(String id,Check test){check(id,Scope.SYNTHETIC,test);}
-        void check(String id,Scope scope,Check test){
+        void check(String id,Scope scope,Check test){execute(id,scope,Status.PASS,test);}
+        void measure(String id,Check test){execute(id,Scope.SYNTHETIC,Status.INFO,test);}
+        private void execute(String id,Scope scope,Status success,Check test){
             if(Thread.currentThread().isInterrupted()){add(id,scope,Status.SKIP,"Annulé");return;}
             long start=System.nanoTime();
             try{
                 String detail=test.run();
                 boolean cancelled=Thread.currentThread().isInterrupted();
-                add(id,scope,cancelled?Status.SKIP:Status.PASS,cancelled?"Annulé":detail,elapsed(start));
+                add(id,scope,cancelled?Status.SKIP:success,cancelled?"Annulé":detail,elapsed(start));
             }catch(InterruptedException e){
                 Thread.currentThread().interrupt();
                 add(id,scope,Status.SKIP,"Annulé",elapsed(start));
@@ -180,6 +182,35 @@ final class SelfTest {
         if(Thread.currentThread().isInterrupted()){r.add("FILTER-LIVE",Scope.LIVE_SNAPSHOT,Status.SKIP,"Annulé");return;}
         int denied=0;for(String d:rules.deny)if(live.test(d))denied++;
         r.add("FILTER-LIVE",Scope.LIVE_SNAPSHOT,Status.INFO,denied+"/"+rules.deny.size()+" domaines embarqués bloqués par l’index courant; exceptions et état du VPN peuvent expliquer les écarts");
+    }
+    // Fixed-size samples; no production cache, network, or live statistics.
+    private static volatile int benchmarkSink;
+    interface Operation { int run() throws Exception; }
+    static String benchmark(int warmup,int count,Operation op)throws Exception{
+        if(warmup<0||warmup>256||count<1||count>2048)throw new IllegalArgumentException("benchmark bounds");
+        int sink=0;
+        for(int i=0;i<warmup;i++){if(Thread.currentThread().isInterrupted())throw new InterruptedException();sink^=op.run();}
+        long[] samples=new long[count];long total=0;
+        for(int i=0;i<count;i++){
+            if(Thread.currentThread().isInterrupted())throw new InterruptedException();
+            long t=System.nanoTime();sink^=op.run();long n=Math.max(0,System.nanoTime()-t);samples[i]=n;total+=n;
+        }
+        benchmarkSink=sink;
+        Arrays.sort(samples);
+        return "protocol=1 warmup="+warmup+" samples="+count+" total_ns="+total+" min_ns="+samples[0]+" p50_ns="+percentile(samples,50)+" p95_ns="+percentile(samples,95)+" p99_ns="+percentile(samples,99)+" max_ns="+samples[count-1];
+    }
+    static long percentile(long[] sorted,int p){return sorted[(int)(((long)sorted.length*p+99)/100)-1];}
+    static void benchmarks(Report r){
+        FilterIndex index=new FilterIndex(Collections.singleton("ads.example.test"),Collections.singleton("safe.ads.example.test"));
+        r.measure("BENCH-FILTER-BLOCK",()->benchmark(256,2048,()->{require(index.blocked("sub.ads.example.test"));return 1;}));
+        r.measure("BENCH-FILTER-ALLOW",()->benchmark(256,2048,()->{require(!index.blocked("example.test"));return 0;}));
+        r.measure("BENCH-FILTER-EXCEPTION",()->benchmark(256,2048,()->{require(!index.blocked("safe.ads.example.test"));return 0;}));
+        r.measure("BENCH-DNS-PARSE",()->{byte[] q=query("example.test",1);return benchmark(256,2048,()->{Dns.Question x=Dns.question(q);require(x!=null);return x.name.length();});});
+        r.measure("BENCH-CACHE-HIT",()->{byte[] q=query("example.test",1);DnsCache c=new DnsCache(2,4096,()->0L);c.put(q,answer(q));return benchmark(256,2048,()->{byte[] a=c.get(q);require(a!=null);return a.length;});});
+        r.measure("BENCH-CACHE-MISS",()->{byte[] q=query("example.test",1);DnsCache c=new DnsCache(2,4096,()->0L);return benchmark(256,2048,()->{require(c.get(q)==null);return 0;});});
+        r.measure("BENCH-INDEX-BUILD",()->{Set<String> domains=new HashSet<>();for(int i=0;i<512;i++)domains.add("d"+i+".example.test");return benchmark(4,32,()->{FilterIndex x=new FilterIndex(domains,Collections.emptySet());require(x.denyCount()==512);return x.denyCount();});});
+        for(int f:new int[]{4,6})r.measure("BENCH-UDP-IP"+f,()->{byte[] p=packet(f,query("example.test",1));return benchmark(256,2048,()->{Packet x=Packet.parse(p,p.length);require(x!=null);return x.query.length;});});
+        r.measure("BENCH-TCP-FRAME",()->{byte[] frame=TcpDnsFraming.encode(query("example.test",1));return benchmark(256,2048,()->{TcpDnsFraming p=new TcpDnsFraming(65535);int[] n={0};p.feed(frame,0,frame.length,x->n[0]=x.length);require(n[0]>0&&p.atBoundary());return n[0];});});
     }
     static void network(Report r,Resolver.Upstream upstream,LongSupplier clock,boolean consent){
         for(int type:new int[]{1,28}){

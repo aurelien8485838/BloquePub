@@ -102,3 +102,8 @@ Lot 14.6 : rétention des tâches d'actualisation annulées corrigée, test dét
 Lot 14.7 : protection du diagnostic contre les livraisons obsolètes et cohérence des boutons d'export ; tests statiques réussis, charte inchangée. Vérifier sur Android réel rotation, pause/reprise, sélecteur de documents, TalkBack et grandes polices. Poursuivre 14.8 confidentialité et sécurité transversale. A-006/A-008/A-019 ouverts ; publication verrouillée.
 
 Lot 14.8 : durcissement des contrôles source de confidentialité ; manifeste et ressources inchangés. Vérifier manifeste fusionné, sauvegarde/transfert, grants et installation sur Android. Poursuivre 14.9 cohérence documentaire intégrale, puis consolidation. A-006/A-008/A-019 ouverts ; publication verrouillée.
+
+
+## Lot 15.3 — benchmarks embarqués
+
+Lot 15.3 : dix benchmarks synthétiques exécutés par le worker du centre de tests ; 256 préchauffages et 2048 mesures par contrôle, sauf index (512 domaines, 4 préchauffages et 32 mesures). Protocole 1, nanosecondes, percentiles nearest-rank, cumul des durées unitaires, résultats INFO sans seuil, FAIL si assertion, SKIP si annulation. Aucun trafic ou compteur de production. Les détails sont des chaînes clé=valeur dans le rapport v1, pas encore des métriques JSON typées. Le CPU de campagne reste global au thread, pas par benchmark. Les mesures incluent le coût de la vérification, du chronométrage et des allocations éventuelles ; pas de débit réseau ni de preuve de latence Android/TUN. Suite JVM et contrôles Python/branding/supply-chain réussis localement. CI du delta et recette Android nécessaires. Prochain : 15.4 mémoire, stabilité et sécurité.

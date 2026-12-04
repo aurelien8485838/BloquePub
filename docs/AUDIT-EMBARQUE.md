@@ -39,3 +39,8 @@ Voir [feuille de route](codex/FEUILLE-DE-ROUTE.md), [dossier de validation](VALI
 ## Lot 15.2 — contrôles fonctionnels supplémentaires
 
 Dix identifiants synthétiques : FILTER-BOUNDARY, DNS-TRUNCATED-REPLY, UDP-REJECT-IP4, UDP-REJECT-IP6, CACHE-ISOLATION, CACHE-INVALIDATION, CACHE-BOUND, POLICY-RECHECK, TCP-EOF, TCP-PIPELINE-FRAME. Fixtures locales et petites, aucun trafic réseau, aucune modification du moteur. 22 PASS Java hors ligne et 1 INFO sur la fixture hôte ; campagne préannulée : 23 SKIP, aucun appel de la sonde live. Les tests de framing ne prouvent pas le comportement de fermeture TCP natif ou TUN. Le contrôle pipeline vérifie deux messages distincts concaténés et leur ordre dans le parseur.
+
+
+## Lot 15.3 — benchmarks embarqués
+
+Lot 15.3 : dix benchmarks synthétiques exécutés par le worker du centre de tests ; 256 préchauffages et 2048 mesures par contrôle, sauf index (512 domaines, 4 préchauffages et 32 mesures). Protocole 1, nanosecondes, percentiles nearest-rank, cumul des durées unitaires, résultats INFO sans seuil, FAIL si assertion, SKIP si annulation. Aucun trafic ou compteur de production. Les détails sont des chaînes clé=valeur dans le rapport v1, pas encore des métriques JSON typées. Le CPU de campagne reste global au thread, pas par benchmark. Les mesures incluent le coût de la vérification, du chronométrage et des allocations éventuelles ; pas de débit réseau ni de preuve de latence Android/TUN. Suite JVM et contrôles Python/branding/supply-chain réussis localement. CI du delta et recette Android nécessaires. Prochain : 15.4 mémoire, stabilité et sécurité.
