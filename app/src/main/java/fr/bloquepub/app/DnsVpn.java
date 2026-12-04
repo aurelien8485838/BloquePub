@@ -45,6 +45,7 @@ public final class DnsVpn extends VpnService {
         else{stopping=true;recovering=false;stopSelf();}
     }
     private volatile boolean stopping;
+    private boolean destroyed; // main looper only
     private final Runnable recover=()->{if(!stopping&&recovering&&tun==null)startTunnel(true);};
     private void watchNetwork(){
         if(callback!=null)return;
@@ -55,7 +56,7 @@ public final class DnsVpn extends VpnService {
             @Override public void onAvailable(Network n){if(!n.equals(current)){current=n;state=-1;changed();}}
             @Override public void onLost(Network n){if(n.equals(current)){current=null;state=-1;changed();}}
             @Override public void onCapabilitiesChanged(Network n,NetworkCapabilities caps){if(n.equals(current)){int next=(caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)?1:0)|(caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)?2:0);if(state!=next){state=next;changed();}}}
-            private void changed(){Resolver r=resolver;if(r!=null)r.networkChanged();}
+            private void changed(){if(callback!=this||stopping)return;Resolver r=resolver;if(r!=null)r.networkChanged();}
         };
         try{connectivity.registerDefaultNetworkCallback(callback,MAIN);}catch(RuntimeException e){callback=null;}
     }
@@ -142,7 +143,7 @@ public final class DnsVpn extends VpnService {
                 Runnable task=()->{if(generation!=token||Thread.currentThread().isInterrupted())return;byte[] r;try{if(SystemClock.elapsedRealtime()-queued>2000){stats.rejected(channel);throw new IOException("Requête expirée");}r=resolveDns(p.query,localResolver,stats,channel);}catch(Exception e){r=Dns.error(p.query,q,2);}send(out,p,r,q,token);};
                 try{pool.execute(task);}catch(RejectedExecutionException e){stats.rejected(channel);send(out,p,Dns.error(p.query,q,2),q,token);}
             }
-        }catch(Exception | LinkageError e){if(generation==token)getSharedPreferences("bp",0).edit().putString("vpn_error","Tunnel interrompu").apply();}finally{if(tcp4!=null)tcp4.close();if(tcp6!=null)tcp6.close();MAIN.post(()->tunnelFailed(token,"Tunnel interrompu"));}
+        }catch(Exception | LinkageError e){/* Recovery and error publication are serialized by tunnelFailed on MAIN. */}finally{if(tcp4!=null)tcp4.close();if(tcp6!=null)tcp6.close();MAIN.post(()->tunnelFailed(token,"Tunnel interrompu"));}
     }
     private byte[] resolveDns(byte[] query,Resolver r,NetworkDiagnostics stats,int channel)throws IOException{
         return DnsPolicy.resolve(query,name->Rules.snapshot.blocked(name),r,stats,channel,SystemClock::elapsedRealtime);
@@ -152,7 +153,7 @@ public final class DnsVpn extends VpnService {
         r=Dns.fitUdp(p.query,q,r,p.maxDnsSize());
         synchronized(out){if(generation!=token)return;try{out.write(p.response(r));}catch(IOException e){MAIN.post(()->tunnelFailed(token,"Écriture du tunnel interrompue"));}}
     }
-    @Override public void onRevoke(){stopping=true;MAIN.post(()->{recovering=false;MAIN.removeCallbacks(recover);closeTunnel();stopSelf();});super.onRevoke();}
+    @Override public void onRevoke(){stopping=true;MAIN.post(()->{if(destroyed)return;recovering=false;MAIN.removeCallbacks(recover);closeTunnel();stopSelf();});super.onRevoke();}
     private void closeTunnel(){MAIN.removeCallbacks(watchdog);generation++;tcpHealth.stop();active=false;dnsOutage=false;resolver=null;if(workers!=null)workers.shutdownNow();if(tcpWorkers!=null)tcpWorkers.shutdownNow();tcpWorkers=null;if(reader!=null)reader.interrupt();if(tun!=null)try{tun.close();}catch(IOException ignored){}tun=null;workers=null;reader=null;}
-    @Override public void onDestroy(){recovering=false;stopping=true;MAIN.removeCallbacks(recover);unwatchNetwork();closeTunnel();stopForeground(true);super.onDestroy();}
+    @Override public void onDestroy(){destroyed=true;recovering=false;stopping=true;MAIN.removeCallbacks(recover);unwatchNetwork();closeTunnel();stopForeground(true);super.onDestroy();}
 }

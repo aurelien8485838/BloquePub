@@ -32,6 +32,37 @@ public final class ResourceLifecycleTest {
         TcpVpnWorker w=new TcpVpnWorker(4,engine,Runnable::run,q->q,b->{},()->true,error::set,()->System.nanoTime()/1000000,d,ready::countDown);
         try{ok(ready.await(3,TimeUnit.SECONDS));byte[] packet=MultiTcpTest.packet(4);ok(w.offer(packet,packet.length));ok(offered.await(2,TimeUnit.SECONDS));}finally{w.close();}
         ok(w.awaitStop(3000));ok(error.get()==null);
+        // A producer already inside the running predicate when close occurs must not
+        // accept a packet after the worker has terminated and cleared its queues.
+        CountDownLatch checking=new CountDownLatch(1),release=new CountDownLatch(1);
+        AtomicBoolean accepted=new AtomicBoolean(true);AtomicReference<Throwable> lateError=new AtomicReference<>();
+        TcpVpnWorker late=new TcpVpnWorker(4,new MultiTcpTest.Fake(),Runnable::run,q->q,b->{},()->{
+            if(Thread.currentThread().getName().equals("late-offer-test")){
+                checking.countDown();try{if(!release.await(5,TimeUnit.SECONDS))throw new AssertionError("producer timeout");}
+                catch(InterruptedException e){Thread.currentThread().interrupt();throw new AssertionError(e);}
+            }return true;
+        },lateError::set,()->System.nanoTime()/1000000);
+        Thread producer=new Thread(()->{try{byte[] packet=MultiTcpTest.packet(4);accepted.set(late.offer(packet,packet.length));}catch(Throwable e){lateError.set(e);}},"late-offer-test");
+        producer.start();
+        try{ok(checking.await(3,TimeUnit.SECONDS));late.close();ok(late.awaitStop(3000));}
+        finally{late.close();release.countDown();producer.join(3000);}
+        ok(!producer.isAlive());ok(lateError.get()==null);ok(!accepted.get());
+        // A DNS task can finish after shutdown, even if its second alive() check began earlier.
+        CountDownLatch taskReady=new CountDownLatch(1),replyChecking=new CountDownLatch(1),replyRelease=new CountDownLatch(1);
+        AtomicReference<Runnable> taskRef=new AtomicReference<>();AtomicInteger replyChecks=new AtomicInteger();AtomicReference<Throwable> replyError=new AtomicReference<>();
+        MultiTcpTest.Fake replyEngine=new MultiTcpTest.Fake();replyEngine.state[0]=1;replyEngine.inputs.put(0,TcpDnsFraming.encode(MultiTcpTest.query(1)));
+        TcpVpnWorker replyWorker=new TcpVpnWorker(4,replyEngine,task->{taskRef.set(task);taskReady.countDown();},q->Dns.error(q,Dns.question(q),3),b->{},()->{
+            if(Thread.currentThread().getName().equals("late-reply-test")&&replyChecks.incrementAndGet()==2){
+                replyChecking.countDown();try{if(!replyRelease.await(5,TimeUnit.SECONDS))throw new AssertionError("reply timeout");}
+                catch(InterruptedException e){Thread.currentThread().interrupt();throw new AssertionError(e);}
+            }return true;
+        },replyError::set,()->0L);
+        Thread replyProducer=new Thread(()->{try{taskRef.get().run();}catch(Throwable e){replyError.set(e);}},"late-reply-test");
+        try{ok(taskReady.await(3,TimeUnit.SECONDS));replyProducer.start();ok(replyChecking.await(3,TimeUnit.SECONDS));replyWorker.close();ok(replyWorker.awaitStop(3000));}
+        finally{replyWorker.close();replyRelease.countDown();replyProducer.join(3000);}
+        ok(!replyProducer.isAlive());ok(replyError.get()==null);
+        java.lang.reflect.Field replyQueue=TcpVpnWorker.class.getDeclaredField("replies");replyQueue.setAccessible(true);
+        ok(((java.util.Queue<?>)replyQueue.get(replyWorker)).isEmpty());
         System.out.println("Resource lifecycle and wake gate: "+checks+" assertions OK");
     }
 }

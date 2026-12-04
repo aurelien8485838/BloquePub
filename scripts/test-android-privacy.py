@@ -154,6 +154,16 @@ class PrivacyPolicy(unittest.TestCase):
         s=(JAVA/'DnsVpn.java').read_text().split('void tunnelFailed(',1)[1].split('private volatile boolean stopping',1)[0]
         self.assertIn('recovering=true;updateTunnelNotification(R.string.protection_reconnecting);MAIN.postDelayed(recover',s)
 
+    def test_vpn_stale_lifecycle_callbacks(self):
+        s=(JAVA/'DnsVpn.java').read_text()
+        self.assertIn('if(callback!=this||stopping)return;Resolver r=resolver',s)
+        revoke=s.split('void onRevoke()',1)[1].split('private void closeTunnel()',1)[0]
+        self.assertIn('MAIN.post(()->{if(destroyed)return;',revoke)
+        self.assertIn('void onDestroy(){destroyed=true;',s)
+        loop=s.split('private void loop(',1)[1].split('private byte[] resolveDns(',1)[0]
+        self.assertNotIn('getSharedPreferences',loop)
+        self.assertIn('MAIN.post(()->tunnelFailed(token,',loop)
+
     def test_dns_outage_does_not_close_tun(self):
         s=(JAVA/'DnsVpn.java').read_text()
         watchdog=s.split('private final Runnable watchdog=',1)[1].split('// All tunnel transitions',1)[0]

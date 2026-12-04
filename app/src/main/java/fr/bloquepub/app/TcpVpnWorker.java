@@ -25,6 +25,7 @@ public final class TcpVpnWorker implements AutoCloseable {
     private final ArrayBlockingQueue<byte[]> packets=new ArrayBlockingQueue<>(PACKETS);
     private final ArrayBlockingQueue<Reply> replies=new ArrayBlockingQueue<>(REPLIES);
     private final Thread thread;private volatile boolean closed;
+    private final Object queueLifecycle=new Object();
     private final WorkerWake wake=new WorkerWake();
     private final Runnable ready;
     private final NetworkDiagnostics stats;private final int channel;
@@ -47,7 +48,11 @@ public final class TcpVpnWorker implements AutoCloseable {
     }
     private boolean alive(){return !closed&&running.getAsBoolean();}
     /** Queue full means packet loss; smoltcp/client retransmission handles it. */
-    public boolean offer(byte[] packet,int len){if(!alive())return false;byte[] plain=TcpIpPacket.normalize(packet,len,family);if(plain==null)return false;boolean ok=packets.offer(plain);if(!ok)stats.dropped(channel);else wake.signal();return ok;}
+    public boolean offer(byte[] packet,int len){
+        if(!alive())return false;byte[] plain=TcpIpPacket.normalize(packet,len,family);if(plain==null)return false;
+        boolean ok;synchronized(queueLifecycle){if(closed)return false;ok=packets.offer(plain);}
+        if(!ok)stats.dropped(channel);else wake.signal();return ok;
+    }
     private void submit(long c,long r,byte[] query){
         long queued=clock.getAsLong();
         Runnable task=()->{
@@ -58,7 +63,13 @@ public final class TcpVpnWorker implements AutoCloseable {
         };
         try{resolverPool.execute(task);}catch(RejectedExecutionException e){stats.rejected(channel);if(alive())enqueueReply(new Reply(c,r,Dns.error(query,Dns.question(query),2)));}
     }
-    private void enqueueReply(Reply r){if(replies.offer(r))wake.signal();else stats.dropped(channel);}
+    private void enqueueReply(Reply r){
+        boolean ok;synchronized(queueLifecycle){if(closed)return;ok=replies.offer(r);}
+        if(ok)wake.signal();else stats.dropped(channel);
+    }
+    // Seal before clearing: a producer that passed alive() earlier cannot refill a stopped worker.
+    // No callbacks, native I/O, joins or wake monitor acquisition while holding this lock.
+    private void seal(){synchronized(queueLifecycle){closed=true;packets.clear();replies.clear();}}
     private void run(){
         try(MultiTcpTransport tcp=new MultiTcpTransport(engine,family,new SecureRandom().nextLong(),this::submit,clock)){
             if(alive())ready.run();
@@ -83,9 +94,9 @@ public final class TcpVpnWorker implements AutoCloseable {
             }
         }catch(InterruptedException e){Thread.currentThread().interrupt();if(alive())failed.accept(e);}
         catch(IOException|RuntimeException|LinkageError e){if(alive())failed.accept(e);}
-        finally{closed=true;stats.sessions(family,0);packets.clear();replies.clear();}
+        finally{seal();stats.sessions(family,0);}
     }
-    public void close(){closed=true;thread.interrupt();packets.clear();replies.clear();}
+    public void close(){seal();thread.interrupt();}
     /** Test/diagnostic only: never join a worker on the Android main looper. */
     public boolean awaitStop(long millis)throws InterruptedException{thread.join(millis);return !thread.isAlive();}
 }

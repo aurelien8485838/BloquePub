@@ -139,3 +139,6 @@ Contre-audit ciblé du parseur/index, annulation après fermeture et aux fronti�
 
 ## Lot 14.3 — invalidation cache DNS
 Base distante 500d00482e2ec1f575a8c4cdf1b996e318cd5aef, CI 47351907929 success. Correction des réponses positives conservées après NOERROR/NXDOMAIN complet non cacheable, tests de concurrence déterministes et JVM historiques. Voir AUDIT-1.9.6.md. Poursuivre cycle de vie VPN. A-006/A-008/A-019 ouverts.
+
+## Lot 14.4 — cycle de vie VPN et workers TCP
+Base distante d21614e7961969bcb8ebcc2f75137499eb08885f, CI 47354050097 : huit jobs actifs réussis. Files TCP scellées contre les insertions tardives ; erreurs VPN sérialisées sur MAIN et callbacks obsolètes gardés. Suites JVM, 354 assertions de cycle de vie, 174 tests Python et contrôles ciblés réussis. Android réel et coût du verrou non mesurés. A-006/A-008/A-019 restent ouverts. Voir AUDIT-1.9.6.md. Prochain : 14.5 transport TCP/Rust/JNI.
