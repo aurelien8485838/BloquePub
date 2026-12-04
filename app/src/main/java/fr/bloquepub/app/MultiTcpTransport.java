@@ -42,8 +42,12 @@ public final class MultiTcpTransport implements TcpTransportAdapter.Transport,Au
         adapter.tick();
         // CLOSE_WAIT can still carry DNS data; only close after all input and
         // pending response are consumed. Incomplete frames are aborted.
-        for(int s=0;s<SLOTS;s++)if(ids[s]!=0&&engine.state(s)==2&&adapter.canFinish(ids[s])){
-            long id=ids[s];adapter.closed(id);ids[s]=0;if(engine.finish(s)!=0)throw new IOException("Native FIN");
+        for(int s=0;s<SLOTS;s++)if(ids[s]!=0){
+            int state=engine.state(s);if(state<0||state>4)throw new IOException("Native state");
+            if(state!=2)continue;
+            long id=ids[s];
+            if(adapter.truncatedAtEof(id)){adapter.closed(id);abort(id);}
+            else if(adapter.canFinish(id)){adapter.closed(id);ids[s]=0;if(engine.finish(s)!=0)throw new IOException("Native FIN");}
         }
         return busy;
     }

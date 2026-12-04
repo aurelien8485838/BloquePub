@@ -142,3 +142,6 @@ Base distante 500d00482e2ec1f575a8c4cdf1b996e318cd5aef, CI 47351907929 success. 
 
 ## Lot 14.4 — cycle de vie VPN et workers TCP
 Base distante d21614e7961969bcb8ebcc2f75137499eb08885f, CI 47354050097 : huit jobs actifs réussis. Files TCP scellées contre les insertions tardives ; erreurs VPN sérialisées sur MAIN et callbacks obsolètes gardés. Suites JVM, 354 assertions de cycle de vie, 174 tests Python et contrôles ciblés réussis. Android réel et coût du verrou non mesurés. A-006/A-008/A-019 restent ouverts. Voir AUDIT-1.9.6.md. Prochain : 14.5 transport TCP/Rust/JNI.
+
+## Lot 14.5 — fermeture TCP et trames tronquées
+Base distante dfd604a1a9933a86a5411f14b3cde997befc5e5a, CI 47355433358 huit jobs actifs réussis. Rejet immédiat des trames DNS incomplètes après lecture vide en CLOSE_WAIT, sans abandonner une réponse en cours. Tests IPv4/IPv6 simulés et suite JVM complète réussis. Voir AUDIT-1.9.6.md. Rust/JNI non modifiés et non compilés localement. A-006/A-008/A-019 ouverts. Prochain : 14.6 mémoire et ressources.

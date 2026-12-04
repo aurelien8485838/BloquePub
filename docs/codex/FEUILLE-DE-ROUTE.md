@@ -67,3 +67,5 @@ Lot 14.2 : contrôles d'annulation parseur et construction, suites JVM réussies
 Lot 14.3 : invalidation conservatrice du cache positif après réponse complète NOERROR/NXDOMAIN, tests de concurrence. Poursuivre lot 14.4 (cycle de vie VPN, générations et annulations). Validation Android et Maven toujours requise.
 
 Lot 14.4 : scellement des files TCP et garde de callbacks de service, tests JVM et statiques réussis ; vérifier révocation/rechargement et changements de réseau sur Android. Poursuivre 14.5 transport TCP/Rust/JNI. A-006/A-008/A-019 ouverts, publication verrouillée.
+
+Lot 14.5 : adaptateur TCP durci contre les trames incomplètes en CLOSE_WAIT ; tests JVM réussis. Confirmer FIN et réutilisation des slots sur Android réel. Poursuivre 14.6 mémoire et ressources, puis autres passes finales. A-006/A-008/A-019 ouverts ; publication verrouillée.

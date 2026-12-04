@@ -69,5 +69,7 @@ public final class TcpTransportAdapter {
         catch(IOException|RuntimeException e){abort(connection);return false;}
     }
     public boolean canFinish(long connection){check();State s=active.get(connection);return s!=null&&s.input==null&&s.drained&&!s.waiting&&s.output==null&&sessions.atBoundary(s.id);}
+    /** Only after native CLOSE_WAIT: an empty read proves no more input can arrive. */
+    public boolean truncatedAtEof(long connection){check();State s=active.get(connection);return s!=null&&s.input==null&&s.drained&&!s.waiting&&s.output==null&&!sessions.atBoundary(s.id);}
     public void closeAll(){check();if(active.isEmpty())return;for(long c:active.keySet().stream().mapToLong(Long::longValue).toArray())abort(c);}
 }
