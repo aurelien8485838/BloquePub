@@ -1,6 +1,6 @@
 # Dossier de validation — Pépouze 1.9.6 / 35
 
-État au 4 décembre 2026, socle 14.10 et préparation locale 15.1. Candidate non diffusable. Référence distante avant ce nouveau lot : branche `codex/preparation-1.9.6`, commit `6ee9f361e28b35ef8953ebeb3c766c9e916c0d04` (14.9). Ne pas confondre cette référence avec le futur commit intégrant ce document.
+État au 4 décembre 2026, socle 14.10 et préparation locale 15.2. Candidate non diffusable. Référence distante avant ce nouveau lot : branche `codex/preparation-1.9.6`, commit `a975e22718eea4699f57f6b9e7b8e819e959b376` (15.1). Ne pas confondre cette référence avec le futur commit intégrant ce document.
 
 ## État et preuves
 
@@ -12,6 +12,8 @@
 - CI [60](https://github.com/aurelien8485838/Pepouze/actions/runs/47359348142) : sept jobs réussis au dernier contrôle, dependency-audit encore en cours ; ne pas assimiler à une réussite globale. APK de test [15854410449](https://github.com/aurelien8485838/Pepouze/actions/runs/47359348142/artifacts/15854410449), Lint et sécurité [15852294842](https://github.com/aurelien8485838/Pepouze/actions/runs/47359348142/artifacts/15852294842). Voir rapport d'audit courant et vérifier les preuves sur la révision exacte proposée à la promotion.
 - Lot 14.8 : 184 tests Python et suites JVM réussis selon le journal historique ; les tests source de confidentialité ne remplacent pas le contrôle du manifeste fusionné ni les essais Android.
 - CI Maven [50](https://github.com/aurelien8485838/Pepouze/actions/runs/47234395941) : collecte candidate, rejeu strict sur cache vierge, rejet attendu du JAR AGP modifié. 310 coordonnées, 539 artefacts recensés ; XML non approuvé. Le scan OSV historique de 129 coordonnées ne couvre pas ce périmètre élargi. Exécuter `audit-maven-expanded.py` et `review-maven-origins.py` ; examiner résultats, signatures/provenance et exceptions avant adoption humaine. Aucun fichier de vérification approuvé ne doit être fabriqué.
+
+- Lot 15.2 : 22 contrôles Java hors ligne (10 ajoutés), 1 observation INFO, 2 DoH SKIP sans consentement, 4 contrôles JNI existants sur Android non réexécutés localement. Suite JVM complète et 184 tests Python, branding et supply-chain réussis. CI 62 : 7 jobs actifs réussis et android-build en cours lors du contrôle ; CI du delta à réaliser. Aucun changement de moteur ni permission.
 
 ## Portes de validation restantes
 
@@ -29,4 +31,4 @@ Protocole de mesures : `TEST-PERF-1.9.6.md` (dans docs). Voir également `VALIDA
 
 ## Suite immédiate
 
-Le socle technique 14.10 est documenté ci-dessus ; cela ne clôture pas les portes de publication. Poursuivre le lot 15.2 après validation CI du lot 15.1, selon [le contrat du centre d’audit](AUDIT-EMBARQUE.md). Les lots de cyberprotection et de diagnostic Android sont inscrits à la feuille de route et ne sont pas livrés. Conserver 1.9.6 / 35 ; aucune promotion ou publication sans décision explicite.
+Le socle technique 14.10 est documenté ci-dessus ; cela ne clôture pas les portes de publication. Poursuivre le lot 15.3 après validation CI du lot 15.2, selon [le contrat du centre d’audit](AUDIT-EMBARQUE.md). Les lots de cyberprotection et de diagnostic Android sont inscrits à la feuille de route et ne sont pas livrés. Conserver 1.9.6 / 35 ; aucune promotion ou publication sans décision explicite.

@@ -9,7 +9,7 @@ Ordre de travail retenu pour la préparation : renforcer les moyens de validatio
 | Lot | Périmètre | Critère de passage |
 |---|---|---|
 | 15.1 | Modèle des résultats et format structuré | États distincts, identifiants stables, durées et scopes, JSON portable testé (socle local réalisé) |
-| 15.2 | Extension des tests fonctionnels | Filtrage, DNS, IPv4/v6, TCP et cas dégradés, résultats explicites ; aucun trafic externe sans consentement |
+| 15.2 | Extension des tests fonctionnels | Filtrage, DNS, IPv4/v6, TCP et cas dégradés ; dix contrôles supplémentaires réalisés localement, CI et recette Android à confirmer |
 | 15.3 | Mesures et benchmarks | Protocoles bornés, médiane/percentiles, conditions et unités ; aucune attribution abusive au VPN |
 | 15.4 | Diagnostics mémoire, stabilité et sécurité | Observations locales et contrôles accessibles, limites Android explicites |
 | 15.5 | Interface Audit & Diagnostic | Clair/sombre, accessibilité, progression, annulation et restauration |

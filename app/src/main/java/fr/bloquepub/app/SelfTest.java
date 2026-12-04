@@ -116,6 +116,67 @@ final class SelfTest {
         r.check("CACHE-TTL",()->{long[] t={0};DnsCache cache=new DnsCache(2,4096,()->t[0]);byte[] q=query("example.com",1);cache.put(q,answer(q));require(cache.size()==1&&cache.get(q)!=null);t[0]=31000;require(cache.get(q)==null);return "Insertion, lecture et expiration";});
         r.check("TCP-FRAME",()->{byte[] q=query("example.com",1),frame=TcpDnsFraming.encode(q);TcpDnsFraming p=new TcpDnsFraming(65535);int[] n={0};for(int i=0;i<frame.length;i++)p.feed(frame,i,1,x->{require(Arrays.equals(q,x));n[0]++;});require(n[0]==1&&p.atBoundary());return "Trame fragmentée reconstituée";});
         r.check("TCP-FALLBACK",()->{TcpHealth h=new TcpHealth();h.ready(4);h.ready(6);require(h.state()==TcpHealth.State.READY&&h.fail());h.ready(4);require(h.state()==TcpHealth.State.DEGRADED&&!h.running());h.stop();require(h.state()==TcpHealth.State.STOPPED);return "Machine d’états isolée (pas une panne réelle)";});
+        r.check("FILTER-BOUNDARY",()->{
+            FilterIndex i=new FilterIndex(Collections.singleton("example.test"),Collections.singleton("safe.example.test"));
+            require(i.blocked("example.test")&&i.blocked("a.example.test")&&!i.blocked("example.test.invalid")&&!i.blocked("safe.example.test"));
+            return "Frontières de suffixe et priorité des exceptions";
+        });
+        r.check("DNS-TRUNCATED-REPLY",()->{
+            byte[] q=query("example.test",1),a=answer(q);
+            for(int n=0;n<a.length;n++)require(!Dns.validResponse(q,Arrays.copyOf(a,n)));
+            return a.length+" préfixes incomplets rejetés";
+        });
+        for(int f:new int[]{4,6})r.check("UDP-REJECT-IP"+f,()->{
+            byte[] p=packet(f,query("example.test",1));require(Packet.parse(p,p.length)!=null);
+            byte[] corrupt=p.clone();corrupt[corrupt.length-1]^=1;require(Packet.parse(corrupt,corrupt.length)==null);
+            require(Packet.parse(p,p.length-1)==null);
+            byte[] noChecksum=p.clone();Dns.put(noChecksum,(f==4?20:40)+6,0);
+            require((Packet.parse(noChecksum,noChecksum.length)!=null)==(f==4));
+            return "Checksum altéré, longueur tronquée et checksum nul selon famille";
+        });
+        r.check("CACHE-ISOLATION",()->{
+            DnsCache c=new DnsCache(2,4096,()->0L);byte[] q=query("example.test",1),a=answer(q);
+            c.put(q,a);byte[] lookup=q.clone();lookup[0]^=1;a[a.length-1]^=1;q[13]^=1;
+            byte[] hit=c.get(lookup);require(hit!=null&&hit[0]==lookup[0]&&hit[hit.length-1]==1);
+            hit[hit.length-1]^=1;require(c.get(lookup)[hit.length-1]==1);
+            return "Isolation des buffers et restauration de l’identifiant DNS";
+        });
+        r.check("CACHE-INVALIDATION",()->{
+            DnsCache c=new DnsCache(2,4096,()->0L);byte[] q=query("example.test",1);
+            c.put(q,answer(q));c.put(q,Dns.error(q,Dns.question(q),2));require(c.get(q)!=null);
+            c.put(q,Dns.error(q,Dns.question(q),3));require(c.get(q)==null&&c.size()==0);
+            return "SERVFAIL préserve le positif; NXDOMAIN l’invalide";
+        });
+        r.check("CACHE-BOUND",()->{
+            DnsCache c=new DnsCache(2,4096,()->0L);byte[] a=query("a.example.test",1),b=query("b.example.test",1),d=query("c.example.test",1);
+            c.put(a,answer(a));c.put(b,answer(b));require(c.get(a)!=null);c.put(d,answer(d));
+            require(c.size()==2&&c.get(b)==null&&c.get(a)!=null&&c.get(d)!=null);
+            DnsCache tiny=new DnsCache(2,1,()->0L);tiny.put(a,answer(a));require(tiny.size()==0);
+            return "Éviction LRU et plafond d’octets estimés";
+        });
+        r.check("POLICY-RECHECK",()->{
+            boolean[] blocked={false};NetworkDiagnostics stats=new NetworkDiagnostics();byte[] q=query("example.test",1);
+            Resolver resolver=new Resolver(w->{blocked[0]=true;return answer(w);},()->0L);
+            byte[] a=DnsPolicy.resolve(q,n->blocked[0],resolver,stats,0,()->0L);
+            require((a[3]&15)==3&&stats.snapshot().rows[0][1]==1);
+            return "Relecture des règles après résolution simulée";
+        });
+        r.check("TCP-EOF",()->{
+            byte[] frame=TcpDnsFraming.encode(query("example.test",1));
+            for(int cut:new int[]{1,frame.length-1}){
+                TcpDnsFraming p=new TcpDnsFraming(65535);p.feed(frame,0,cut,x->{throw new AssertionError("partial frame");});
+                boolean rejected=false;try{p.endOfStream();}catch(IOException e){rejected=true;}
+                require(rejected&&!p.atBoundary());
+            }
+            TcpDnsFraming complete=new TcpDnsFraming(65535);complete.feed(frame,0,frame.length,x->{});complete.endOfStream();
+            return "Préfixe et corps incomplets rejetés, fin complète acceptée";
+        });
+        r.check("TCP-PIPELINE-FRAME",()->{
+            byte[] q=query("example.test",1),second=query("example.test",28),frame=TcpDnsFraming.encode(q),next=TcpDnsFraming.encode(second),pair=Arrays.copyOf(frame,frame.length+next.length);
+            System.arraycopy(next,0,pair,frame.length,next.length);int[] n={0};TcpDnsFraming p=new TcpDnsFraming(65535);
+            p.feed(pair,0,pair.length,x->{require(n[0]<2&&Arrays.equals(n[0]==0?q:second,x));n[0]++;});require(n[0]==2&&p.atBoundary());
+            return "Deux messages concaténés décodés dans l’ordre";
+        });
         if(Thread.currentThread().isInterrupted()){r.add("FILTER-LIVE",Scope.LIVE_SNAPSHOT,Status.SKIP,"Annulé");return;}
         int denied=0;for(String d:rules.deny)if(live.test(d))denied++;
         r.add("FILTER-LIVE",Scope.LIVE_SNAPSHOT,Status.INFO,denied+"/"+rules.deny.size()+" domaines embarqués bloqués par l’index courant; exceptions et état du VPN peuvent expliquer les écarts");

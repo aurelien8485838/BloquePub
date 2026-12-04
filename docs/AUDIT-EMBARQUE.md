@@ -35,3 +35,7 @@ Exemple de structure (illustratif, pas un résultat de campagne réelle) :
 - Les protections élargies des lots 16–17 nécessitent d’abord une étude de faisabilité, provenance/licences des listes, coût mémoire/CPU et risques de faux positifs ; le lot 18 ajoute les contrôles correspondants. Pas de verdict antivirus global, pas d’accès SMS, MITM, surveillance intrusive ou permissions supplémentaires sans validation explicite.
 
 Voir [feuille de route](codex/FEUILLE-DE-ROUTE.md), [dossier de validation](VALIDATION-1.9.6.md) et [protocole de performances](TEST-PERF-1.9.6.md). Les objectifs de publication restent soumis à preuve et autorisation.
+
+## Lot 15.2 — contrôles fonctionnels supplémentaires
+
+Dix identifiants synthétiques : FILTER-BOUNDARY, DNS-TRUNCATED-REPLY, UDP-REJECT-IP4, UDP-REJECT-IP6, CACHE-ISOLATION, CACHE-INVALIDATION, CACHE-BOUND, POLICY-RECHECK, TCP-EOF, TCP-PIPELINE-FRAME. Fixtures locales et petites, aucun trafic réseau, aucune modification du moteur. 22 PASS Java hors ligne et 1 INFO sur la fixture hôte ; campagne préannulée : 23 SKIP, aucun appel de la sonde live. Les tests de framing ne prouvent pas le comportement de fermeture TCP natif ou TUN. Le contrôle pipeline vérifie deux messages distincts concaténés et leur ordre dans le parseur.

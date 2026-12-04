@@ -9,8 +9,15 @@ public final class SelfTestTest {
         RuleParser.Parsed p=RuleParser.parseBoth(Files.newInputStream(Paths.get("app/src/main/assets/domains.txt")));
         SelfTest.offline(report,p,n->p.deny.contains(n));
         SelfTest.network(report,q->{throw new AssertionError("network must not be used");},()->0,false);
-        if(report.pass!=12||report.fail!=0||report.skip!=2||report.info!=1)throw new AssertionError(report.text());
+        if(report.pass!=22||report.fail!=0||report.skip!=2||report.info!=1)throw new AssertionError(report.text());
         String offline=report.json();
+        String[] added={"FILTER-BOUNDARY","DNS-TRUNCATED-REPLY","UDP-REJECT-IP4","UDP-REJECT-IP6","CACHE-ISOLATION","CACHE-INVALIDATION","CACHE-BOUND","POLICY-RECHECK","TCP-EOF","TCP-PIPELINE-FRAME"};
+        for(String id:added)require(offline.contains("\"id\":\""+id+"\",\"scope\":\"SYNTHETIC\",\"status\":\"PASS\""),"new test "+id);
+        SelfTest.Report cancelled=new SelfTest.Report();
+        try{Thread.currentThread().interrupt();SelfTest.offline(cancelled,p,n->{throw new AssertionError("live must not run");});require(cancelled.skip==23&&cancelled.pass==0&&cancelled.fail==0,"cancelled suite");
+            for(String id:added)require(cancelled.json().contains("\"id\":\""+id+"\",\"scope\":\"SYNTHETIC\",\"status\":\"SKIP\""),"cancelled test "+id);
+        }finally{Thread.interrupted();}
+
         require(offline.contains("\"id\":\"FILTER-LIVE\",\"scope\":\"LIVE_SNAPSHOT\",\"status\":\"INFO\""),"live observation scope");
         for(int type:new int[]{1,28})require(offline.contains("\"id\":\"DOH-"+type+"\",\"scope\":\"NETWORK_OUTSIDE_TUNNEL\",\"status\":\"SKIP\",\"duration_ms\":null"),"stable skipped network identity");
         SelfTest.Report n=new SelfTest.Report();SelfTest.network(n,SelfTest::answer,()->0,true);
