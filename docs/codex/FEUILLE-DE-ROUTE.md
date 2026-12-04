@@ -57,3 +57,5 @@ Lot 10 : durcissement Net.copy et checkedBody, tests HTTP et suites locales réu
 Lot 12 : exécuter audit OSV étendu puis authentification indépendante ; aucune approbation automatique.
 
 Lot 12 complément : exécuter review-maven-origins.py et audit-maven-expanded.py sur poste connecté indépendant, examiner les écarts et signatures, approbation humaine avant intégration du XML et replay strict. Tests des outils intégrés en CI ; A-008 ouvert. Poursuivre recette physique A-006/A-019 sans changer de version.
+
+Lot 13 : appliquer docs/TEST-PERF-1.9.6.md, comparer les rapports avec scripts/compare-endurance.py ; ne pas fermer A-006/A-019 sans mesures physiques, ni A-008 sans preuves indépendantes.

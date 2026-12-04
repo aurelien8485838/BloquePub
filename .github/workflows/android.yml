@@ -158,6 +158,7 @@ jobs:
           python3 scripts/test-maven-checksums.py
           python3 scripts/test-maven-expanded.py
           python3 scripts/test-maven-origins.py
+          python3 scripts/test-compare-endurance.py
           if test -f gradle/verification-metadata.xml; then
             python3 scripts/check-maven-checksums.py gradle/verification-metadata.xml
           fi

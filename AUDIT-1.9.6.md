@@ -73,3 +73,6 @@ CI Maven 50 réussie, manifeste de preuves vérifié. Outil local étendant le s
 
 ## Lot 12 — contre-vérificateur Maven
 Base distante 0ab48eecc4b741bca684e07dc6f67098d5560059, CI 47347310972 success. Outil HTTPS indépendant, rapport lié au SHA du XML, tests CI ; aucun code applicatif modifié, aucune approbation automatique. 539 chemins du candidat réel validés ; DNS indisponible vers les dépôts et OSV. Voir docs/AUDIT-MAVEN-CHECKSUMS.md. A-008 ouvert ; aucune publication.
+
+## Lot 13 — outillage de recette
+Comparateur local des rapports ENDURANCE LOCALE v1, contrôle des bornes, cohérence et réserves ; protocole comparatif. Aucun changement applicatif ni mesure physique réalisée. Sept tests unitaires synthétiques réussis.
