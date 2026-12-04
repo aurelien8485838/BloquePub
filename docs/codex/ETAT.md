@@ -1,4 +1,6 @@
-# État de reprise — 3 décembre 2026
+# État de reprise — 4 décembre 2026
+
+Référence distante avant lot 14.9 : `df2ec0991888fc31a81a5e83aeb33f219128a33c`, branche `codex/preparation-1.9.6`, 1.9.6/35. CI 60 à vérifier sur le commit exact. Consulter [dossier courant](../VALIDATION-1.9.6.md). Prochain lot 14.10 ; A-006/A-007/A-008/A-014/A-019 et recette physique ouverts. Les états ci-dessous sont historiques, ne pas les utiliser comme point de reprise courant.
 
 - Distant vérifié le 3 décembre 2026 : main `60dde2099acbfca7a2f6b6d26fac3000894bfee3`, Pépouze 1.6.1 / versionCode 23. Le patch historique 1.6.1 est déjà intégré. Les fichiers de passation proviennent de l'archive jointe. Tous les fichiers communs sont identiques sauf `docs/branding/CHARTE-V2.pdf`, conservé dans sa version Git.
 - CI [47010175038](https://github.com/aurelien8485838/BloquePub/actions/runs/47010175038) : 175776 assertions Java, 17 tests Python, 7 tests Rust, 48 échanges JNI, quatre ABI, 0 erreur Lint et 4 avertissements par variante. Release ignorée. RustSec exécuté, neuf avertissements `unsound` sur heapless 0.8.0. Aucun avertissement Node20, un avertissement Node `DEP0005` pendant le téléchargement.

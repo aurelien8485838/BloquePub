@@ -1,5 +1,7 @@
 # Pépouze — dossier de reprise du développement
 
+Archive historique : les références à BloquePub et aux anciennes versions sont conservées comme preuves. Dépôt courant `aurelien8485838/Pepouze` ; point de reprise dans [ETAT.md](ETAT.md) et [dossier courant](../VALIDATION-1.9.6.md).
+
 État au 3 décembre 2026. Ce dossier est destiné à être joint à une nouvelle conversation ChatGPT. Il ne faut pas présumer que celle-ci possède le contexte de la discussion d'origine. Le dépôt GitHub et les fichiers sources restent la référence technique. Les résultats historiques ci-dessous proviennent des travaux et rapports de la discussion précédente ; les prochaines validations doivent être effectuées sur les véritables journaux et artefacts.
 
 ## 1. Mission et contraintes permanentes

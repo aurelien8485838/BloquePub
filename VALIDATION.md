@@ -1,4 +1,6 @@
 # Complément 1.5.0
+
+Pour la candidate courante 1.9.6/35, utiliser [le dossier de validation courant](docs/VALIDATION-1.9.6.md). Les résultats ci-dessous sont historiques.
 Cache : 263 nouvelles assertions locales, suite historique et contrôle branding réussis. CI Android, mesures physiques et publication restent des jalons distincts.
 
 # Critères de validation — Pépouze 1.4.3 (non diffusable)

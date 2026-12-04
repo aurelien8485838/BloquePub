@@ -1,4 +1,6 @@
-# Feuille de route
+# Feuille de route — candidate 1.9.6
+
+Priorité : lot 14.10, puis clôture des portes ouvertes dans [le dossier courant](../VALIDATION-1.9.6.md). Les jalons ci-dessous décrivent la trajectoire historique, pas des versions à réintégrer.
 
 | Version | Objectif | Critère de passage |
 |---|---|---|

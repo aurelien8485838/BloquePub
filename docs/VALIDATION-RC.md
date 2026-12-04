@@ -1,5 +1,7 @@
 # Pépouze — porte de validation avant 2.0.0 RC
 
+État courant : candidate 1.9.6/35 non diffusable ; voir [dossier de validation](VALIDATION-1.9.6.md). Les tableaux datés ci-dessous restent historiques ; les critères de promotion restent applicables.
+
 La candidate de prévalidation 1.9.1 (30) ne constitue ni une RC validée ni une publication officielle. La publication reste désactivée. Ne pas considérer une CI verte, un nombre élevé d'assertions ou un APK debug signé comme une preuve de qualité sur appareil. Les preuves doivent concerner la révision exacte proposée à la promotion.
 
 ## État de départ (3 décembre 2026)

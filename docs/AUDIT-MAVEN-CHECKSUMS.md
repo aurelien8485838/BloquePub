@@ -1,5 +1,7 @@
 # Maven — intégrité cryptographique, lot 8 (1.9.6/35)
 
+Mise à jour : CI 50 réussie sur la branche dédiée, collecte candidate et test négatif exécutés. 539 artefacts / 310 coordonnées ; aucune approbation de provenance. Voir [dossier courant](VALIDATION-1.9.6.md) et AUDIT-1.9.6.md. Le texte suivant documente le dispositif initial et ses limites à la date du lot 8.
+
 Référence distante vérifiée : `cdec05872e63b84c646e225ceedd0f070be4d93c`, branche `codex/correction-1.9.5`. Base de travail : ZIP local du lot 7. Le patch historique 1.9.3 fourni dans le dossier de reprise a été relu et adapté, pas appliqué tel quel. Aucun changement de code applicatif, version, dépendance, permission ou clé. Pas de push, release toujours verrouillée.
 
 ## Collecte isolée (non exécutée localement)
