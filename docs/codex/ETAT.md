@@ -145,3 +145,6 @@ Base distante d21614e7961969bcb8ebcc2f75137499eb08885f, CI 47354050097 : huit jo
 
 ## Lot 14.5 — fermeture TCP et trames tronquées
 Base distante dfd604a1a9933a86a5411f14b3cde997befc5e5a, CI 47355433358 huit jobs actifs réussis. Rejet immédiat des trames DNS incomplètes après lecture vide en CLOSE_WAIT, sans abandonner une réponse en cours. Tests IPv4/IPv6 simulés et suite JVM complète réussis. Voir AUDIT-1.9.6.md. Rust/JNI non modifiés et non compilés localement. A-006/A-008/A-019 ouverts. Prochain : 14.6 mémoire et ressources.
+
+## Lot 14.6 — ressources d'actualisation
+Base distante 4fc2ea544e0ae7803c872dfd5ff3dbf60d0a5e8d, CI 47356491113 en cours lors du contrôle. RefreshQueue retire les tâches annulées de la file ; test JVM déterministe de 1000 annulations, suites JVM et contrôles ciblés réussis. Pas de mesure Android ni préemption garantie des I/O. Voir AUDIT-1.9.6.md. Prochain : 14.7 UI/accessibilité/branding. A-006/A-008/A-019 ouverts ; publication verrouillée.

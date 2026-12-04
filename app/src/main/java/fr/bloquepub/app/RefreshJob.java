@@ -4,8 +4,8 @@ import android.content.*;
 import java.util.concurrent.*;
 public final class RefreshJob extends JobService {
     static final int FILTER=11,APK=12,MANUAL=13;
-    private final ExecutorService executor=Executors.newSingleThreadExecutor();
-    private final java.util.Map<Integer,Future<?>> running=new java.util.HashMap<>();
+    private final RefreshQueue executor=new RefreshQueue();
+    private final java.util.Map<Integer,FutureTask<?>> running=new java.util.HashMap<>();
     private final android.os.Handler main=new android.os.Handler(android.os.Looper.getMainLooper());
     static void schedule(Context c){JobScheduler j=c.getSystemService(JobScheduler.class);ComponentName n=new ComponentName(c,RefreshJob.class);
         if(j.getPendingJob(FILTER)==null)j.schedule(new JobInfo.Builder(FILTER,n).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPeriodic(6*3600000L).setPersisted(true).build());
@@ -22,7 +22,7 @@ public final class RefreshJob extends JobService {
         return false;
     }
     @Override public boolean onStartJob(JobParameters p){
-        int id=p.getJobId();Future<?> previous=running.remove(id);if(previous!=null)previous.cancel(true);
+        int id=p.getJobId();executor.cancel(running.remove(id));
         final java.util.concurrent.FutureTask<Void> task=new java.util.concurrent.FutureTask<Void>(()->{
             boolean fail=false;
             if(id!=APK){String outcome;
@@ -47,6 +47,6 @@ public final class RefreshJob extends JobService {
         if(id==MANUAL)getSharedPreferences("bp",0).edit().putString("refresh_status","Vérification en cours…").apply();
         running.put(id,task);executor.execute(task);return true;
     }
-    @Override public boolean onStopJob(JobParameters p){Future<?> f=running.remove(p.getJobId());if(f!=null)f.cancel(true);if(p.getJobId()==MANUAL)getSharedPreferences("bp",0).edit().putString("refresh_status","Vérification interrompue, nouvelle tentative prévue").apply();return true;}
-    @Override public void onDestroy(){for(Future<?> f:running.values())f.cancel(true);running.clear();executor.shutdownNow();super.onDestroy();}
+    @Override public boolean onStopJob(JobParameters p){executor.cancel(running.remove(p.getJobId()));if(p.getJobId()==MANUAL)getSharedPreferences("bp",0).edit().putString("refresh_status","Vérification interrompue, nouvelle tentative prévue").apply();return true;}
+    @Override public void onDestroy(){for(FutureTask<?> f:running.values())executor.cancel(f);running.clear();executor.shutdownNow();super.onDestroy();}
 }

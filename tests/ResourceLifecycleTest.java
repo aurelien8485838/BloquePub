@@ -63,6 +63,28 @@ public final class ResourceLifecycleTest {
         ok(!replyProducer.isAlive());ok(replyError.get()==null);
         java.lang.reflect.Field replyQueue=TcpVpnWorker.class.getDeclaredField("replies");replyQueue.setAccessible(true);
         ok(((java.util.Queue<?>)replyQueue.get(replyWorker)).isEmpty());
+        // Keep the worker occupied to demonstrate the ordinary FutureTask cancellation
+        // retention and verify that the production refresh queue unlinks immediately.
+        RefreshQueue refresh=new RefreshQueue();
+        CountDownLatch occupied=new CountDownLatch(1),unblock=new CountDownLatch(1);
+        AtomicInteger executed=new AtomicInteger();
+        try{
+            refresh.execute(()->{occupied.countDown();try{unblock.await();}catch(InterruptedException e){Thread.currentThread().interrupt();}});
+            ok(occupied.await(3,TimeUnit.SECONDS));
+            FutureTask<Void> historical=new FutureTask<>(()->{executed.incrementAndGet();return null;});
+            refresh.execute(historical);historical.cancel(true);
+            ok(refresh.getQueue().contains(historical)); // Previous cancellation semantics.
+            refresh.remove(historical);
+            FutureTask<Void> legitimate=new FutureTask<>(()->{executed.incrementAndGet();return null;});
+            refresh.execute(legitimate);
+            for(int i=0;i<1000;i++){
+                FutureTask<Void> cancelled=new FutureTask<>(()->{executed.incrementAndGet();return null;});
+                refresh.execute(cancelled);refresh.cancel(cancelled);
+                ok(cancelled.isCancelled()&&refresh.getQueue().size()==1&&refresh.getQueue().contains(legitimate));
+            }
+            refresh.cancel(null);ok(!legitimate.isCancelled());
+            unblock.countDown();legitimate.get(3,TimeUnit.SECONDS);ok(executed.get()==1);
+        }finally{unblock.countDown();refresh.shutdownNow();ok(refresh.awaitTermination(3,TimeUnit.SECONDS));}
         System.out.println("Resource lifecycle and wake gate: "+checks+" assertions OK");
     }
 }
