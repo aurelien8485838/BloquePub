@@ -204,4 +204,26 @@ class UiPolicy(unittest.TestCase):
         self.assertIn('if(running||preparingReport)return;',s)
         for i in range(3): self.assertIn('()->prepareReport('+str(i)+')',s)
 
+    def test_diagnostic_result_invalidated_on_pause(self):
+        s=source('MainActivity')
+        pause=s.split('void onPause()',1)[1].split('}',1)[0]
+        diagnostic=s.split('private void diagnostic()',1)[1].split('private void showDiagnostic(',1)[0]
+        self.assertIn('diagnosticRequest++',pause)
+        self.assertIn('if(!resumed||!diagnosticButton.isEnabled())return',diagnostic)
+        self.assertIn('final long request=++diagnosticRequest',diagnostic)
+        self.assertIn('if(resumed&&request==diagnosticRequest)showDiagnostic',diagnostic)
+
+    def test_pending_export_button_state(self):
+        s=source('TestCenterActivity')
+        state=s.split('private void updateReportButtons()',1)[1].split('}',1)[0]
+        self.assertIn('pendingExport==null',state)
+        create=s.split('void onCreate(Bundle state)',1)[1].split('private ArrayAdapter',1)[0]
+        self.assertLess(create.index('pendingExport=draft.pending'),create.index('updateReportButtons()'))
+        deliver=s.split('private void deliverReport(',1)[1].split('private static String report(',1)[0]
+        self.assertIn('pendingExport=output;updateReportButtons();',deliver)
+        self.assertIn('pendingExport=null;updateReportButtons();',deliver)
+        result=s.split('void onActivityResult(',1)[1].split('void onResume()',1)[0]
+        self.assertIn('pendingExport=null;updateReportButtons();',result)
+        self.assertLess(result.index('updateReportButtons()'),result.index('if(code!=RESULT_OK)return'))
+
 if __name__ == '__main__': unittest.main(verbosity=2)

@@ -148,3 +148,6 @@ Base distante dfd604a1a9933a86a5411f14b3cde997befc5e5a, CI 47355433358 huit jobs
 
 ## Lot 14.6 — ressources d'actualisation
 Base distante 4fc2ea544e0ae7803c872dfd5ff3dbf60d0a5e8d, CI 47356491113 en cours lors du contrôle. RefreshQueue retire les tâches annulées de la file ; test JVM déterministe de 1000 annulations, suites JVM et contrôles ciblés réussis. Pas de mesure Android ni préemption garantie des I/O. Voir AUDIT-1.9.6.md. Prochain : 14.7 UI/accessibilité/branding. A-006/A-008/A-019 ouverts ; publication verrouillée.
+
+## Lot 14.7 — interface et export
+Base distante f368a932d91433b46e4f56b1bfef0bacbd10b938, CI 47357332594 en cours au contrôle initial. Diagnostic obsolète invalidé après pause ; boutons d'export synchronisés avec le sélecteur de destination. 176 tests Python et contrôles branding/supply-chain réussis ; validation Android réelle requise. Voir AUDIT-1.9.6.md. Prochain : 14.8 confidentialité et sécurité transversale. A-006/A-008/A-019 ouverts, publication verrouillée.

@@ -13,7 +13,7 @@ import java.text.DateFormat;
 import java.util.Date;
 
 public final class MainActivity extends Activity {
-    private TextView status,count,details,statusDetail,sessionScope;private LinearLayout hero;private BrandUi.Section settings;private int heroBackground=-1,heroText=-1;private long lastBlocked=Long.MIN_VALUE;private String lastRefreshStatus,lastFilterStatus,lastApkStatus,lastError;private ImageView logo,mascot;private Button toggle,install,diagnosticButton,appsButton;private final Handler h=new Handler(Looper.getMainLooper());private boolean resumed, checkingInstall;private long fastUntil,appsRequest,installRequest;private long lastFilterTime=Long.MIN_VALUE;private String filterLabel;
+    private TextView status,count,details,statusDetail,sessionScope;private LinearLayout hero;private BrandUi.Section settings;private int heroBackground=-1,heroText=-1;private long lastBlocked=Long.MIN_VALUE;private String lastRefreshStatus,lastFilterStatus,lastApkStatus,lastError;private ImageView logo,mascot;private Button toggle,install,diagnosticButton,appsButton;private final Handler h=new Handler(Looper.getMainLooper());private boolean resumed, checkingInstall;private long fastUntil,appsRequest,installRequest,diagnosticRequest;private long lastFilterTime=Long.MIN_VALUE;private String filterLabel;
     private final Runnable tick=new Runnable(){public void run(){if(!resumed)return;render();h.postDelayed(this,UiRefresh.interval(DnsVpn.active,DnsVpn.recovering||DnsVpn.tcpHealth.state()==TcpHealth.State.STARTING||SystemClock.elapsedRealtime()<fastUntil));}};
     private void refreshSoon(){fastUntil=SystemClock.elapsedRealtime()+5000;if(resumed){h.removeCallbacks(tick);h.post(tick);}}
     private static void setIfChanged(TextView v,CharSequence value){if(!android.text.TextUtils.equals(v.getText(),value))v.setText(value);}
@@ -89,7 +89,7 @@ public final class MainActivity extends Activity {
     @Override protected void onActivityResult(int r,int c,Intent d){super.onActivityResult(r,c,d);if(r==10&&c==RESULT_OK)startVpn();}
     @Override protected void onStart(){super.onStart();logo.setImageResource(R.drawable.pepouze_logo);render();}
     @Override protected void onResume(){super.onResume();resumed=true;refreshSoon();}
-    @Override protected void onPause(){resumed=false;appsRequest++;installRequest++;h.removeCallbacks(tick);super.onPause();}
+    @Override protected void onPause(){resumed=false;appsRequest++;installRequest++;diagnosticRequest++;h.removeCallbacks(tick);super.onPause();}
     @Override protected void onStop(){logo.setImageDrawable(null);mascot.setImageDrawable(null);mascot.setTag(null);super.onStop();}
     private void render(){
         boolean active=DnsVpn.active,recovering=DnsVpn.recovering;
@@ -136,9 +136,11 @@ public final class MainActivity extends Activity {
         install.setEnabled(!checkingInstall);setIfChanged(install,checkingInstall?R.string.ui_install_checking:R.string.ui_install);
     }
     private void diagnostic(){
+        if(!resumed||!diagnosticButton.isEnabled())return;
+        final long request=++diagnosticRequest;
         NetworkDiagnostics.Snapshot snap=DnsVpn.diagnostics.snapshot();TcpHealth.State tcp=DnsVpn.tcpHealth.state();diagnosticButton.setEnabled(false);
         new Thread(()->{long measured;try{measured=android.os.Debug.getPss();}catch(RuntimeException e){measured=-1;}
-            final long pss=measured;runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){diagnosticButton.setEnabled(true);if(resumed)showDiagnostic(snap,pss,tcp);}});},"bp-diagnostic").start();
+            final long pss=measured;runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){diagnosticButton.setEnabled(true);if(resumed&&request==diagnosticRequest)showDiagnostic(snap,pss,tcp);}});},"bp-diagnostic").start();
     }
     private void showDiagnostic(NetworkDiagnostics.Snapshot snap,long pss,TcpHealth.State tcp){
         String[] names={"UDP IPv4","UDP IPv6","TCP IPv4","TCP IPv6"};
