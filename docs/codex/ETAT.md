@@ -124,3 +124,6 @@ Durcissement des lectures HTTP bornées, 27 assertions nouvelles, suites locales
 
 ## Lot 12 — extension OSV
 Base lot10 3d69ab2e09bd05c85222e68ddbe523f686fa5d98 ; CI Maven 47234395941 réussie. Extension locale du périmètre OSV, A-008 ouvert.
+
+## Lot 12 — contre-vérification des origines
+Base distante 0ab48eecc4b741bca684e07dc6f67098d5560059, CI 47347310972 réussie. Contre-vérificateur HTTPS et liaison SHA du rapport OSV au candidat ; 539 chemins validés, réseau DNS indisponible, preuves d'origine et scan OSV réel attendus. Aucun XML approuvé ; pas de publication.

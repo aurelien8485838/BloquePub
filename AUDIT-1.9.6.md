@@ -70,3 +70,6 @@ Contre-audit ciblé Net.java : tampon borné par min(8192,max+1), lecture limit�
 
 ## Lot 12 — extension OSV
 CI Maven 50 réussie, manifeste de preuves vérifié. Outil local étendant le scan aux 310 coordonnées candidates, tests simulés et couverture réelle du XML. Scan distant et provenance non validés.
+
+## Lot 12 — contre-vérificateur Maven
+Base distante 0ab48eecc4b741bca684e07dc6f67098d5560059, CI 47347310972 success. Outil HTTPS indépendant, rapport lié au SHA du XML, tests CI ; aucun code applicatif modifié, aucune approbation automatique. 539 chemins du candidat réel validés ; DNS indisponible vers les dépôts et OSV. Voir docs/AUDIT-MAVEN-CHECKSUMS.md. A-008 ouvert ; aucune publication.

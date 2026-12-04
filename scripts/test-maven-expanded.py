@@ -3,6 +3,7 @@ import pathlib
 import tempfile
 import unittest
 import json
+import hashlib
 spec=importlib.util.spec_from_file_location('expanded',pathlib.Path(__file__).with_name('audit-maven-expanded.py'))
 m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 class Expanded(unittest.TestCase):
@@ -24,4 +25,5 @@ class Expanded(unittest.TestCase):
         for status,query in [(0,lambda q:{'results':[{} for _ in q]}),(1,lambda q:{'results':[{'vulns':[{'id':'TEST-1'}]} for _ in q]}),(2,lambda q:{'results':[]})]:
             dest=self.path/str(status);self.assertEqual(m.run(p,meta,dest,query),status)
             self.assertTrue(dest.exists())
+            self.assertEqual(json.loads(dest.read_text())["metadata_sha256"], hashlib.sha256(meta.read_bytes()).hexdigest())
 if __name__=='__main__':unittest.main(verbosity=2)

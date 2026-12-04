@@ -19,8 +19,13 @@ osv = load('audit-maven')
 checks = load('check-maven-checksums')
 
 def expanded(inventory, metadata):
+    with pathlib.Path(metadata).open("rb") as f:
+        raw = f.read(checks.MAX_METADATA_BYTES + 1)
+    return expanded_bytes(inventory, raw)
+
+def expanded_bytes(inventory, raw):
     modules = osv.inventory(inventory)
-    root, _, _ = checks._validated_metadata(metadata)
+    root, _, _ = checks._validated_bytes(raw)
     seen = set()
     for c in root.find(checks.NS+'components'):
         g,n,v = (c.get(k) for k in ('group','name','version'))
@@ -41,7 +46,11 @@ def run(inventory, metadata, destination, query=osv.query_batch):
             raw=f.read(osv.MAX_RESPONSE+1)
         if len(raw)>osv.MAX_RESPONSE: raise ValueError('Inventory too large')
         report['inventory_sha256']=hashlib.sha256(raw).hexdigest()
-        modules=expanded(osv.strict_json(raw),metadata)
+        with pathlib.Path(metadata).open("rb") as f:
+            candidate=f.read(checks.MAX_METADATA_BYTES+1)
+        if len(candidate)>checks.MAX_METADATA_BYTES: raise ValueError("Metadata too large")
+        report["metadata_sha256"]=hashlib.sha256(candidate).hexdigest()
+        modules=expanded_bytes(osv.strict_json(raw),candidate)
         rows=osv.audit(modules,query)
         report.update(packages=rows,package_count=len(rows),affected_package_count=sum(bool(r['advisories']) for r in rows))
         report['status']='findings' if report['affected_package_count'] else 'clear'

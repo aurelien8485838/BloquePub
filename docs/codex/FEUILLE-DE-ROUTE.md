@@ -55,3 +55,5 @@ Lot 9 : contre-audit ciblé du delta et durcissement Maven local, 144 tests Pyth
 Lot 10 : durcissement Net.copy et checkedBody, tests HTTP et suites locales réussis ; attendre preuves CI exactes et recette Android, A-006/A-008/A-019 ouverts.
 
 Lot 12 : exécuter audit OSV étendu puis authentification indépendante ; aucune approbation automatique.
+
+Lot 12 complément : exécuter review-maven-origins.py et audit-maven-expanded.py sur poste connecté indépendant, examiner les écarts et signatures, approbation humaine avant intégration du XML et replay strict. Tests des outils intégrés en CI ; A-008 ouvert. Poursuivre recette physique A-006/A-019 sans changer de version.

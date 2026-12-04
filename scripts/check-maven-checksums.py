@@ -12,6 +12,9 @@ def _validated_metadata(path):
     # Enforce the limit before decoding or parsing untrusted metadata.
     with pathlib.Path(path).open('rb') as source:
         raw = source.read(MAX_METADATA_BYTES + 1)
+    return _validated_bytes(raw)
+
+def _validated_bytes(raw):
     if len(raw) > MAX_METADATA_BYTES:
         raise ValueError('Oversized metadata')
     raw.decode('utf-8-sig')
