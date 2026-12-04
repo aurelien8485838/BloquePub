@@ -22,12 +22,15 @@ final class Rules {
         File f=new File(c.getFilesDir(),"rules.txt");AtomicFile store=new AtomicFile(f);
         RuleParser.Parsed downloaded=null;
         if(f.exists()||new File(f.getPath()+".bak").exists()){
-            try{downloaded=RuleParser.downloaded(store.openRead());}catch(IOException ignored){
+            try{downloaded=RuleParser.downloaded(store.openRead());}catch(InterruptedIOException cancelled){throw cancelled;}catch(IOException ignored){
+                RuleParser.checkInterrupted();
                 // Invalid/unreadable persisted filters: use built-in rules and user exceptions.
                 c.getSharedPreferences("bp",0).edit().remove("filters").putString("filter_status","Filtres locaux utilisés : liste enregistrée indisponible").apply();
             }
         }
-        snapshot=build(c,downloaded);
+        Snapshot next=build(c,downloaded);
+        RuleParser.checkInterrupted();
+        snapshot=next;
     }
     private static final Object REFRESH_LOCK=new Object();
     static void refresh(Context c)throws IOException{synchronized(REFRESH_LOCK){

@@ -17,7 +17,13 @@ def parse(path):
     lines = raw.decode('utf-8-sig').splitlines()
     start = lines.index('ENDURANCE LOCALE v1')
     table = lines.index(HEADER, start)
-    meta = dict(line.split(': ', 1) for line in lines[start+1:table] if ': ' in line)
+    meta = {}
+    for line in lines[start+1:table]:
+        if ': ' in line:
+            key, value = line.split(': ', 1)
+            if key in meta:
+                raise ValueError('métadonnée dupliquée: ' + key)
+            meta[key] = value
     rows = []
     for line in lines[table+1:]:
         if line.startswith('Limites: '):
@@ -27,10 +33,12 @@ def parse(path):
             raise ValueError('ligne brute invalide')
         for i in (*range(10), *range(14,22)):
             fields[i] = int(fields[i])
-        if min(fields[:3]) < 0 or fields[3] < -1 or not -1 <= fields[9] <= 100:
+        if min(fields[:3]) < 0 or min(fields[3:9]) < -1 or not -1 <= fields[9] <= 100 or min(fields[14:]) < 0:
             raise ValueError('mesure invalide')
         if rows and any(fields[i] < rows[-1][i] for i in (0,1,2,14)):
             raise ValueError('compteur non monotone')
+        if fields[1] > fields[0]+2:
+            raise ValueError('temps éveillé supérieur au temps écoulé')
         rows.append(fields)
     else:
         raise ValueError('fin de rapport manquante')
@@ -38,10 +46,20 @@ def parse(path):
         raise ValueError('nombre de points ou origine invalide')
     elapsed, uptime, cpu = rows[-1][:3]
     target, interval = int(meta['Durée cible ms']), int(meta['Intervalle cible ms'])
-    if not 0 < elapsed or not 0 <= uptime <= elapsed or not 60000 <= interval <= target <= 86400000:
+    if not 0 < elapsed or not 0 <= uptime <= elapsed+2 or not 60000 <= interval <= target <= 86400000:
         raise ValueError('durée invalide')
     pss = sorted(r[3] for r in rows if r[3] >= 0)
     warnings = []
+    if int(meta['Erreurs de prélèvement']) < 0 or not meta['Version'].strip():
+        raise ValueError('métadonnée invalide')
+    if any(b[0] == a[0] for a,b in zip(rows,rows[1:])):
+        warnings.append('prélèvements simultanés')
+    if any(b[1]-a[1] > b[0]-a[0]+2 for a,b in zip(rows,rows[1:])):
+        warnings.append('variation incohérente du temps éveillé')
+    if any(a[14] == b[14] and any(b[i] < a[i] for i in range(15,22)) for a,b in zip(rows,rows[1:])):
+        warnings.append('compteur décroissant dans un même tunnel')
+    if any(b[9] > a[9] >= 0 and a[10] == b[10] == 'false' for a,b in zip(rows,rows[1:])):
+        warnings.append('niveau de batterie en hausse sans charge observée')
     if start or meta['État'] != 'TERMINÉE (durée cible atteinte)' or int(meta['Erreurs de prélèvement']) or elapsed < target * .95:
         warnings.append('campagne interrompue, incomplète ou avec erreurs')
     gaps = sum(b[0]-a[0] > interval*1.5 for a,b in zip(rows,rows[1:]))
@@ -50,11 +68,12 @@ def parse(path):
     if any(r[10]=='true' or r[9]<0 for r in rows): warnings.append('charge ou batterie inconnue')
     if any(r[11]!='true' or r[12]=='true' or r[13]!='READY' for r in rows): warnings.append('VPN non actif ou TCP non READY sur certains points')
     if len({r[14] for r in rows})>1: warnings.append('changement de tunnel')
-    return dict(version=meta['Version'], target_ms=target, interval_ms=interval, elapsed_ms=elapsed, samples=len(rows), pss_median_kib=statistics.median(pss) if pss else None, pss_p95_kib=pss[(95*len(pss)+99)//100-1] if pss else None, pss_sample_max_kib=max(pss) if pss else None, cpu_core_percent=100*cpu/elapsed, awake_fraction=uptime/elapsed, battery_drop_points=rows[0][9]-rows[-1][9] if all(r[9]>=0 and r[10]=='false' for r in rows) else None, gaps=gaps, warnings=warnings)
+    return dict(version=meta['Version'], target_ms=target, interval_ms=interval, elapsed_ms=elapsed, samples=len(rows), pss_median_kib=statistics.median(pss) if pss else None, pss_p95_kib=pss[(95*len(pss)+99)//100-1] if pss else None, pss_sample_max_kib=max(pss) if pss else None, cpu_core_percent=100*cpu/elapsed, awake_fraction=min(1.0,uptime/elapsed), battery_drop_points=rows[0][9]-rows[-1][9] if all(r[9]>=0 and r[10]=='false' for r in rows) else None, gaps=gaps, warnings=warnings)
 
 
 def compare(a,b):
     warnings = a['warnings'] + b['warnings']
+    if a['version'] == b['version']: warnings.append('versions identiques: comparaison inter-version non établie')
     if (a['target_ms'],a['interval_ms']) != (b['target_ms'],b['interval_ms']): warnings.append('durées ou cadences différentes')
     if abs(a['awake_fraction']-b['awake_fraction'])>.1: warnings.append('fractions éveillées différentes de plus de 10 points')
     delta = {k: b[k]-a[k] if a[k] is not None and b[k] is not None else None for k in ('pss_median_kib','pss_p95_kib','pss_sample_max_kib','cpu_core_percent','battery_drop_points')}

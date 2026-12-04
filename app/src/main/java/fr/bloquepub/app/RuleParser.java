@@ -18,12 +18,17 @@ public final class RuleParser {
         private final Set<String> mutableDeny,mutableAllow;
         Parsed(Set<String>d,Set<String>a){mutableDeny=d;mutableAllow=a;deny=Collections.unmodifiableSet(d);allow=Collections.unmodifiableSet(a);}
         // Exclusive, unpublished accumulator used by Rules.build; no large set clone.
-        FilterIndex mergeForIndex(Parsed builtIn,String user){
+        FilterIndex mergeForIndex(Parsed builtIn,String user)throws IOException{
+            checkInterrupted();
             if(builtIn!=this){mutableDeny.addAll(builtIn.deny);mutableAllow.addAll(builtIn.allow);}
             for(String s:user.split("[\\s,;]+")){String n=domain(s);if(n!=null)mutableAllow.add(n);}
-            return new FilterIndex(deny,allow);
+            checkInterrupted();
+            FilterIndex index=new FilterIndex(deny,allow);
+            checkInterrupted();
+            return index;
         }
     }
+    static void checkInterrupted()throws InterruptedIOException{if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();}
     private static void add(Set<String> set,String s)throws IOException{String d=domain(s);if(d!=null)set.add(d);if(set.size()>MAX_RULES)throw new IOException("Trop de règles");}
     private static boolean asciiSpace(char ch){return ch==' '||ch=='\t'||ch=='\n'||ch=='\r'||ch=='\f'||ch=='\u000b';}
     private static void line(String s,Set<String>d,Set<String>a)throws IOException{
@@ -52,9 +57,9 @@ public final class RuleParser {
         try(InputStream r=in){
             byte[] chunk=new byte[8192],buf=new byte[MAX_LINE];int used=0,total=0;boolean over=false,first=true;
             while(true){
-                if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+                checkInterrupted();
                 int n=r.read(chunk,0,Math.min(chunk.length,MAX_BYTES-total+1));
-                if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+                checkInterrupted();
                 if(n==-1)break;
                 if(n<=0||n>chunk.length||n>MAX_BYTES-total)throw new IOException("Liste trop volumineuse ou lecture invalide");
                 total+=n;
@@ -67,7 +72,9 @@ public final class RuleParser {
                 }
             }
             if(!over&&used>0){String s=new String(buf,0,used,StandardCharsets.UTF_8);if(first&&s.startsWith("\ufeff"))s=s.substring(1);line(s,d,a);}
-        }return new Parsed(d,a);
+        }
+        checkInterrupted();
+        return new Parsed(d,a);
     }
     static Parsed downloaded(InputStream in)throws IOException{
         Parsed p=parseBoth(in);if(p.deny.size()<1000)throw new IOException("Liste trop courte");return p;

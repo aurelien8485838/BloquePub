@@ -16,3 +16,5 @@ Même appareil, version Android, réseau, luminosité, réglages d'économie d'�
 ## Comparaison hors ligne
 `python scripts/compare-endurance.py reference.txt candidate.txt comparaison.json`
 Le rapport recalcule PSS P50 (médiane conventionnelle, peut différer du percentile nearest-rank historique pour un effectif pair), P95 nearest-rank, maximum échantillonné, CPU/temps écoulé et baisse batterie en points. Code 0 : aucun signal sur les indicateurs enregistrés ; 1 : réserves ; 2 : entrée invalide ou erreur I/O. Jamais un verdict automatique de conformité. Les conditions manuelles restent nécessaires. Comparer des campagnes de même scénario séparément. Aucun transfert réseau. Les résultats synthétiques des tests ne sont pas des mesures Android.
+
+Lot 14 : les métadonnées dupliquées et valeurs impossibles sont refusées. Les points simultanés, décroissances de compteurs au sein d'un tunnel, hausse de batterie sans charge observée et versions identiques entraînent une réserve. Une tolérance de 2 ms tient compte des lectures séparées des horloges ; les fractions éveillées sont bornées à 1. Les réserves ne sont pas des preuves de panne applicative.

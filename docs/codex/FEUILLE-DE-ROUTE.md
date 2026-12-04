@@ -59,3 +59,7 @@ Lot 12 : exécuter audit OSV étendu puis authentification indépendante ; aucun
 Lot 12 complément : exécuter review-maven-origins.py et audit-maven-expanded.py sur poste connecté indépendant, examiner les écarts et signatures, approbation humaine avant intégration du XML et replay strict. Tests des outils intégrés en CI ; A-008 ouvert. Poursuivre recette physique A-006/A-019 sans changer de version.
 
 Lot 13 : appliquer docs/TEST-PERF-1.9.6.md, comparer les rapports avec scripts/compare-endurance.py ; ne pas fermer A-006/A-019 sans mesures physiques, ni A-008 sans preuves indépendantes.
+
+Lot 14, première passe : comparateur durci ; poursuivre contre-audit du moteur, des interactions et des preuves CI. A-006/A-008/A-019 ouverts ; aucun passage de version ni publication.
+
+Lot 14.2 : contrôles d'annulation parseur et construction, suites JVM réussies ; approfondir cache DNS et concurrence, moteur VPN, Rust/JNI et validation Android/Maven. Ne pas clôturer A-006/A-008/A-019.

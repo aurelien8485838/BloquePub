@@ -26,6 +26,18 @@ public final class AuditParserBlockTest {
         fails(()->RuleParser.parseBoth(new ByteArrayInputStream(new byte[RuleParser.MAX_BYTES+1])));
         fails(()->RuleParser.parseBoth(new InputStream(){public int read(){return 0;}public int read(byte[] b,int o,int l){return 0;}}));
         Thread.currentThread().interrupt();try{fails(()->RuleParser.parseBoth(new ByteArrayInputStream(new byte[0])));}finally{Thread.interrupted();}
+        // A stream may request cancellation during close, after the last read.
+        try{
+            RuleParser.parseBoth(new ByteArrayInputStream("ads.example.org".getBytes(StandardCharsets.UTF_8)){
+                @Override public void close(){Thread.currentThread().interrupt();}
+            });throw new AssertionError("cancelled close accepted");
+        }catch(InterruptedIOException expected){ok(Thread.currentThread().isInterrupted());}finally{Thread.interrupted();}
+        RuleParser.Parsed p=RuleParser.parseBoth(new ByteArrayInputStream("ads.example.org".getBytes(StandardCharsets.UTF_8)));
+        Thread.currentThread().interrupt();try{
+            try{p.mergeForIndex(p,"safe.ads.example.org");throw new AssertionError("cancelled merge accepted");}
+            catch(InterruptedIOException expected){ok(Thread.currentThread().isInterrupted());ok(p.allow.isEmpty());}
+        }finally{Thread.interrupted();}
+        ok(p.mergeForIndex(p,"safe.ads.example.org").blocked("ads.example.org"));
         System.out.println("Audit block parser: "+checks+" assertions OK");
     }
 }

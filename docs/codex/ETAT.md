@@ -130,3 +130,9 @@ Base distante 0ab48eecc4b741bca684e07dc6f67098d5560059, CI 47347310972 réussie.
 
 ## Lot 13 — recette comparative
 Comparateur hors ligne des exports endurance et protocole A-006/A-019 ajoutés. Mesures Android réelles et preuves Maven A-008 encore attendues. Base distante 0c1c8a54c0eee0f17a9a15a6e71c9e9e84dc3c95, CI 47349563270 en cours lors du contrôle. Publication verrouillée.
+
+## Lot 14 — première passe
+Contre-audit et durcissement du comparateur de recette sur base c73e395b2ba6f752652e6b68327b8daab31b778b. Voir AUDIT-1.9.6.md. Ne pas assimiler les tests synthétiques à une validation physique ; provenance Maven non approuvée. Poursuivre contre-audit des sources historiques et des optimisations.
+
+## Lot 14.2 — annulation des règles
+Contre-audit ciblé du parseur/index, annulation après fermeture et aux frontières de construction/publication ; tests JVM et contrôles ciblés réussis. Base distante lot 13 c73e395b2ba6f752652e6b68327b8daab31b778b, CI 47350364734 success ; patch cumulatif incluant lot 14.1. Pas de validation Android physique ni approbation Maven. Voir AUDIT-1.9.6.md.
