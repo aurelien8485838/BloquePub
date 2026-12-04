@@ -19,6 +19,8 @@ def check_manifest(manifest):
     assert {p.get(A+'name') for p in manifest.findall('uses-permission')} == {'android.permission.'+p for p in PERMISSIONS}
     assert all(p.tag == 'uses-permission' for p in manifest if p.tag.startswith('uses-permission'))
     assert len(manifest.findall('uses-permission')) == len(PERMISSIONS)
+    assert all(set(p.attrib) == {A+'name'} and not list(p) for p in manifest.findall('uses-permission'))
+    assert A+'sharedUserId' not in manifest.attrib and A+'sharedUserLabel' not in manifest.attrib
     app = manifest.find('application')
     for key, value in {'allowBackup':'false','fullBackupContent':'false',
                        'dataExtractionRules':'@xml/data_extraction_rules',
@@ -34,19 +36,23 @@ def check_manifest(manifest):
     assert actual == expected
     assert sum(c.tag in {'activity','activity-alias','service','receiver','provider'} for c in app) == len(expected)
     assert app.get(A+'networkSecurityConfig') is None
-    assert app.get(A+'debuggable') != 'true'
+    assert app.get(A+'debuggable') in (None, 'false')
     p = app.find('provider')
     assert p.get(A+'authorities') == '${applicationId}.apk'
     assert p.get(A+'grantUriPermissions') == 'false'
-    assert [g.attrib for g in p.findall('grant-uri-permission')] == [{A+'path':'/BloquePub.apk'}]
+    assert set(p.attrib) == {A+k for k in ('name','authorities','exported','grantUriPermissions')}
+    assert [(g.tag,g.attrib) for g in p] == [('grant-uri-permission',{A+'path':'/BloquePub.apk'})]
+    assert not list(p[0])
 
 
 def check_backup(rules):
-    for kind in ('cloud-backup','device-transfer'):
-        node = rules.find(kind)
-        assert node is not None
-        assert not node.findall('include')
-        assert {e.get('domain') for e in node.findall('exclude') if e.get('path') == '.'} == DOMAINS
+    assert rules.tag == 'data-extraction-rules' and not rules.attrib
+    assert sorted(node.tag for node in rules) == ['cloud-backup','device-transfer']
+    for node in rules:
+        assert not node.attrib
+        assert len(node) == len(DOMAINS)
+        assert all(e.tag == 'exclude' and set(e.attrib) == {'domain','path'} and e.get('path') == '.' and not list(e) for e in node)
+        assert {e.get('domain') for e in node} == DOMAINS
 
 
 class PrivacyPolicy(unittest.TestCase):
@@ -79,6 +85,35 @@ class PrivacyPolicy(unittest.TestCase):
     def test_cleartext_rejected(self):
         m=self.manifest();m.find('application').set(A+'usesCleartextTraffic','true')
         with self.assertRaises(AssertionError): check_manifest(m)
+    def test_permission_attributes_rejected(self):
+        for attribute, value in (('maxSdkVersion','32'), ('usesPermissionFlags','neverForLocation')):
+            with self.subTest(attribute=attribute):
+                m=self.manifest(); m.find('uses-permission').set(A+attribute,value)
+                with self.assertRaises(AssertionError): check_manifest(m)
+    def test_shared_uid_rejected(self):
+        m=self.manifest(); m.set(A+'sharedUserId','fr.example.shared')
+        with self.assertRaises(AssertionError): check_manifest(m)
+    def test_debuggable_placeholder_rejected(self):
+        m=self.manifest(); m.find('application').set(A+'debuggable','${debuggable}')
+        with self.assertRaises(AssertionError): check_manifest(m)
+    def test_provider_extra_path_permission_rejected(self):
+        m=self.manifest(); ET.SubElement(m.find('application/provider'),'path-permission',{A+'pathPrefix':'/', A+'readPermission':'android.permission.INTERNET'})
+        with self.assertRaises(AssertionError): check_manifest(m)
+    def test_provider_extra_attributes_rejected(self):
+        for key,value in (('multiprocess','true'),('readPermission','android.permission.INTERNET')):
+            with self.subTest(key=key):
+                m=self.manifest(); m.find('application/provider').set(A+key,value)
+                with self.assertRaises(AssertionError): check_manifest(m)
+    def test_duplicate_backup_section_rejected(self):
+        r=self.rules(); node=ET.SubElement(r,'cloud-backup'); ET.SubElement(node,'include',{'domain':'file','path':'.'})
+        with self.assertRaises(AssertionError): check_backup(r)
+    def test_duplicate_backup_exclusion_rejected(self):
+        r=self.rules(); ET.SubElement(r.find('device-transfer'),'exclude',{'domain':'file','path':'.'})
+        with self.assertRaises(AssertionError): check_backup(r)
+    def test_unexpected_backup_domain_rejected(self):
+        r=self.rules(); ET.SubElement(r.find('cloud-backup'),'exclude',{'domain':'unknown','path':'other'})
+        with self.assertRaises(AssertionError): check_backup(r)
+
     def test_report_state_source_contract(self):
         s=(JAVA/'TestCenterActivity.java').read_text()
         save=s.split('void onSaveInstanceState(Bundle out)',1)[1].split('void onActivityResult',1)[0]

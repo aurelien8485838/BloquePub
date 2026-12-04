@@ -73,3 +73,5 @@ Lot 14.5 : adaptateur TCP durci contre les trames incomplètes en CLOSE_WAIT ; t
 Lot 14.6 : rétention des tâches d'actualisation annulées corrigée, test déterministe JVM. Confirmer annulations et replanifications JobService sur Android et réaliser les mesures physiques. Poursuivre 14.7 interface/accessibilité/branding. A-006/A-008/A-019 ouverts ; publication verrouillée.
 
 Lot 14.7 : protection du diagnostic contre les livraisons obsolètes et cohérence des boutons d'export ; tests statiques réussis, charte inchangée. Vérifier sur Android réel rotation, pause/reprise, sélecteur de documents, TalkBack et grandes polices. Poursuivre 14.8 confidentialité et sécurité transversale. A-006/A-008/A-019 ouverts ; publication verrouillée.
+
+Lot 14.8 : durcissement des contrôles source de confidentialité ; manifeste et ressources inchangés. Vérifier manifeste fusionné, sauvegarde/transfert, grants et installation sur Android. Poursuivre 14.9 cohérence documentaire intégrale, puis consolidation. A-006/A-008/A-019 ouverts ; publication verrouillée.

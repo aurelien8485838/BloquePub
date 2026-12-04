@@ -151,3 +151,6 @@ Base distante 4fc2ea544e0ae7803c872dfd5ff3dbf60d0a5e8d, CI 47356491113 en cours 
 
 ## Lot 14.7 — interface et export
 Base distante f368a932d91433b46e4f56b1bfef0bacbd10b938, CI 47357332594 en cours au contrôle initial. Diagnostic obsolète invalidé après pause ; boutons d'export synchronisés avec le sélecteur de destination. 176 tests Python et contrôles branding/supply-chain réussis ; validation Android réelle requise. Voir AUDIT-1.9.6.md. Prochain : 14.8 confidentialité et sécurité transversale. A-006/A-008/A-019 ouverts, publication verrouillée.
+
+## Lot 14.8 — confidentialité et sécurité transversale
+Base distante 0f5b4b1f14331092374fa90629ae1540335ee2d5, CI 47358138493 en cours au dernier contrôle. Contrat source manifeste/provider/sauvegarde renforcé ; 8 nouveaux tests (10 mutations rejetées), 184 tests Python et suites JVM réussis. Aucun changement applicatif. Contrôles Android réels et Maven indépendant encore nécessaires. Voir AUDIT-1.9.6.md. Prochain : 14.9 cohérence documentaire. A-006/A-008/A-019 ouverts ; publication verrouillée.
