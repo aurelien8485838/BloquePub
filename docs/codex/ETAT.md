@@ -136,3 +136,6 @@ Contre-audit et durcissement du comparateur de recette sur base c73e395b2ba6f752
 
 ## Lot 14.2 — annulation des règles
 Contre-audit ciblé du parseur/index, annulation après fermeture et aux frontières de construction/publication ; tests JVM et contrôles ciblés réussis. Base distante lot 13 c73e395b2ba6f752652e6b68327b8daab31b778b, CI 47350364734 success ; patch cumulatif incluant lot 14.1. Pas de validation Android physique ni approbation Maven. Voir AUDIT-1.9.6.md.
+
+## Lot 14.3 — invalidation cache DNS
+Base distante 500d00482e2ec1f575a8c4cdf1b996e318cd5aef, CI 47351907929 success. Correction des réponses positives conservées après NOERROR/NXDOMAIN complet non cacheable, tests de concurrence déterministes et JVM historiques. Voir AUDIT-1.9.6.md. Poursuivre cycle de vie VPN. A-006/A-008/A-019 ouverts.

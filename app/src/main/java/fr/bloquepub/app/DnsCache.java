@@ -51,14 +51,20 @@ public final class DnsCache {
     }
     private void record(NetworkDiagnostics d,NetworkDiagnostics.CacheResult r){if(d!=null)d.cacheLookup(r,entries.size(),bytes);}
     synchronized void reportOccupancy(NetworkDiagnostics d){if(d!=null)d.cacheOccupancy(entries.size(),bytes);}
-    public synchronized void put(byte[] q,byte[] r){Dns.Question a=eligibleQuestion(q);if(a==null||!Dns.validResponse(q,r,a)||(r[2]&2)!=0||(r[3]&15)!=0||Dns.u16(r,6)==0||r.length>16384)return;
+    public synchronized void put(byte[] q,byte[] r){Dns.Question a=eligibleQuestion(q);if(a==null||!Dns.validResponse(q,r,a)||(r[2]&2)!=0)return;
         int p=a.end;if(p>r.length)return;
         // Exact question bytes preserve case and prevent reuse of a different wire layout.
         for(int i=12;i<p;i++)if(q[i]!=r[i])return;
+        // A complete subsequent NXDOMAIN or NOERROR response supersedes a cached
+        // positive answer, even when the new response is not itself cacheable.
+        // Temporary errors and truncated responses do not invalidate it.
+        int code=r[3]&15;if(code!=0&&code!=3)return;
+        remove(new Key(q,false));
+        if(code!=0||Dns.u16(r,6)==0||r.length>16384)return;
         int count=Dns.u16(r,6)+Dns.u16(r,8)+Dns.u16(r,10);if(count>512)return;
         int[] offsets=new int[count];long ttl=MAX_TTL;
         for(int i=0;i<count;i++){p=skipName(r,p);if(p<0||p+10>r.length)return;int type=Dns.u16(r,p),len=Dns.u16(r,p+8);if(type==41||type==250||type==24)return;long t=u32(r,p+4);if(t==0||t>0x7fffffffL)return;offsets[i]=p+4;ttl=Math.min(ttl,t);p+=10+len;if(p>r.length)return;}
-        if(p!=r.length)return;Key k=new Key(q,true);int size=q.length+r.length+4*count+128;if(size>byteLimit)return;remove(k);Entry e=new Entry(r,offsets,clock.getAsLong(),ttl,size);entries.put(k,e);bytes+=size;
+        if(p!=r.length)return;Key k=new Key(q,true);int size=q.length+r.length+4*count+128;if(size>byteLimit)return;Entry e=new Entry(r,offsets,clock.getAsLong(),ttl,size);entries.put(k,e);bytes+=size;
         while(entries.size()>limit||bytes>byteLimit)remove(entries.keySet().iterator().next());
     }
     // Validate compressed name chains, including backward pointers, bounds and expanded size.

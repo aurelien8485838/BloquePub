@@ -63,3 +63,5 @@ Lot 13 : appliquer docs/TEST-PERF-1.9.6.md, comparer les rapports avec scripts/c
 Lot 14, première passe : comparateur durci ; poursuivre contre-audit du moteur, des interactions et des preuves CI. A-006/A-008/A-019 ouverts ; aucun passage de version ni publication.
 
 Lot 14.2 : contrôles d'annulation parseur et construction, suites JVM réussies ; approfondir cache DNS et concurrence, moteur VPN, Rust/JNI et validation Android/Maven. Ne pas clôturer A-006/A-008/A-019.
+
+Lot 14.3 : invalidation conservatrice du cache positif après réponse complète NOERROR/NXDOMAIN, tests de concurrence. Poursuivre lot 14.4 (cycle de vie VPN, générations et annulations). Validation Android et Maven toujours requise.
