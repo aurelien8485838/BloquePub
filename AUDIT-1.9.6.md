@@ -67,3 +67,6 @@ Base ZIP lot9, HEAD distant c7459d6bfa8808e5943980836782898b6bd8ee4b ; les cinq 
 Contre-audit ciblé Net.java : tampon borné par min(8192,max+1), lecture limitée au restant + 1 octet pour détecter un dépassement, rejet d'un nombre d'octets supérieur à la demande ; rejet des valeurs read() hors -1..255. Calcul long pour éviter le débordement à Integer.MAX_VALUE. Aucun changement de limite, TLS, repli DNS, grammaire, permissions, dépendances ou publication. Le contrat InputStream valide reste identique ; pas de garantie sur les lectures internes TLS ni de gain de PSS mesuré.
 
 27 assertions HTTP supplémentaires (68 au total), suites Java et Python locales, branding et supply-chain réussis. SDK/NDK/Gradle/Cargo absents ; compilation de ce lot et recette physique non exécutées. A-006/A-008/A-019 ouverts ; ne pas promouvoir. Pas de push. Audit historique intégral incomplet. Patch incrémental depuis lot9 uniquement.
+
+## Lot 12 — extension OSV
+CI Maven 50 réussie, manifeste de preuves vérifié. Outil local étendant le scan aux 310 coordonnées candidates, tests simulés et couverture réelle du XML. Scan distant et provenance non validés.

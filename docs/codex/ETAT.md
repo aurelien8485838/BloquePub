@@ -121,3 +121,6 @@ Base distante codex/correction-1.9.5 cdec05872e63b84c646e225ceedd0f070be4d93c co
 
 ## 1.9.6 — lot 10 local
 Durcissement des lectures HTTP bornées, 27 assertions nouvelles, suites locales réussies. Base distante c7459d6bfa8808e5943980836782898b6bd8ee4b, CI 47231921810 en cours lors du contrôle. Voir AUDIT-1.9.6.md. Publication verrouillée.
+
+## Lot 12 — extension OSV
+Base lot10 3d69ab2e09bd05c85222e68ddbe523f686fa5d98 ; CI Maven 47234395941 réussie. Extension locale du périmètre OSV, A-008 ouvert.

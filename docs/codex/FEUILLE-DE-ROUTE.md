@@ -53,3 +53,5 @@ Lot 8 : collecte Maven A-008 préparée sur branche indépendante, contrôle str
 Lot 9 : contre-audit ciblé du delta et durcissement Maven local, 144 tests Python et suites Java réussis. Candidate consolidée pour CI de développement ; contre-audit intégral et validation physique restent incomplets. Exécuter CI sur branche de préparation, audit Maven sur branche dédiée et recette comparative Android avant clôture. A-006/A-008/A-019 restent ouverts ; publication verrouillée.
 
 Lot 10 : durcissement Net.copy et checkedBody, tests HTTP et suites locales réussis ; attendre preuves CI exactes et recette Android, A-006/A-008/A-019 ouverts.
+
+Lot 12 : exécuter audit OSV étendu puis authentification indépendante ; aucune approbation automatique.
