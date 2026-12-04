@@ -51,3 +51,5 @@ Lot 7 : scanner hosts et benchmark coexistence deux index sur JVM, A-006 partiel
 Lot 8 : collecte Maven A-008 préparée sur branche indépendante, contrôle strict et négatif à exécuter en CI ; preuve de provenance et approbation humaine avant intégration du XML. Ne pas fermer A-008 sans ces preuves. Contre-audit de tous les lots, A-006/A-019 et recette physique restent ouverts. Publication verrouillée.
 
 Lot 9 : contre-audit ciblé du delta et durcissement Maven local, 144 tests Python et suites Java réussis. Candidate consolidée pour CI de développement ; contre-audit intégral et validation physique restent incomplets. Exécuter CI sur branche de préparation, audit Maven sur branche dédiée et recette comparative Android avant clôture. A-006/A-008/A-019 restent ouverts ; publication verrouillée.
+
+Lot 10 : durcissement Net.copy et checkedBody, tests HTTP et suites locales réussis ; attendre preuves CI exactes et recette Android, A-006/A-008/A-019 ouverts.

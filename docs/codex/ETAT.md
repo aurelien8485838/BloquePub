@@ -118,3 +118,6 @@ Préparation A-008 sur base ZIP lot7, distant 1.9.5 cdec05872e63b84c646e225ceedd
 
 ## 1.9.6 — lot 9, candidate consolidée locale
 Base distante codex/correction-1.9.5 cdec05872e63b84c646e225ceedd0f070be4d93c confirmée ; base de travail ZIP lot 8, manifeste conforme. Contre-audit ciblé des chemins modifiés, durcissement de la validation XML Maven (lecture bornée, texte inattendu, absence de seconde lecture, création exclusive). 144 tests Python et suites Java, branding et supply-chain réussis. Pas de nouvelle mesure de performance. CI complète, artefacts réels et recette Android requis ; A-006/A-008/A-019 restent ouverts. Pas de passage à 1.9.7 ni de publication. Voir AUDIT-1.9.6.md.
+
+## 1.9.6 — lot 10 local
+Durcissement des lectures HTTP bornées, 27 assertions nouvelles, suites locales réussies. Base distante c7459d6bfa8808e5943980836782898b6bd8ee4b, CI 47231921810 en cours lors du contrôle. Voir AUDIT-1.9.6.md. Publication verrouillée.
