@@ -34,9 +34,16 @@ public final class DnsCache {
     private void remove(Key k){Entry e=entries.remove(k);if(e!=null)bytes-=e.size;}
     public synchronized byte[] get(byte[] q){return get(q,null);}
     synchronized byte[] get(byte[] q,NetworkDiagnostics diagnostics){
-        if(eligibleQuestion(q)==null){record(diagnostics,NetworkDiagnostics.CacheResult.BYPASS);return null;}
+        // Every stored key has passed eligibleQuestion and owns its wire bytes.
+        // An exact hit (excluding transaction ID) therefore needs no name parsing.
+        // Bound lookup work to the maximum uncompressed question (12+255+4).
+        if(q==null||q.length<17||q.length>271||q[3]!=0||(q[2]&255)>1
+                ||Dns.u16(q,6)!=0||Dns.u16(q,8)!=0||Dns.u16(q,10)!=0){
+            record(diagnostics,NetworkDiagnostics.CacheResult.BYPASS);return null;
+        }
         Key k=new Key(q,false);Entry e=entries.get(k);
-        if(e==null){record(diagnostics,NetworkDiagnostics.CacheResult.ABSENT);return null;}
+        if(e==null){record(diagnostics,eligibleQuestion(q)==null
+                ?NetworkDiagnostics.CacheResult.BYPASS:NetworkDiagnostics.CacheResult.ABSENT);return null;}
         long elapsed=clock.getAsLong()-e.time;long age=elapsed/1000+(elapsed%1000==0?0:1);
         if(elapsed<0||age>=e.ttl){remove(k);record(diagnostics,NetworkDiagnostics.CacheResult.EXPIRED);return null;}
         byte[] r=e.wire.clone();r[0]=q[0];r[1]=q[1];for(int p:e.offsets)put32(r,p,Math.max(0,u32(r,p)-age));

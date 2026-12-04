@@ -52,6 +52,19 @@ public final class AuditHttpBodyTest {
         fails(SocketTimeoutException.class,()->Net.read(Net.checkedBody(slow,-1,fresh),100));ok(clock.get()==100_000_000);
         clock.set(0);Net.Budget interrupted=new Net.Budget(100,clock::get);
         Thread.currentThread().interrupt();try{fails(InterruptedIOException.class,interrupted::check);}finally{Thread.interrupted();}
+        for(int max:new int[]{0,1,7,8191,8192,8193,Integer.MAX_VALUE}){
+            int[] read={0};
+            InputStream bounded=new InputStream(){public int read(){throw new AssertionError();}public int read(byte[] b,int off,int len){ok(len==Math.min(8192L,(long)max+1));ok(b.length==len);read[0]++;return -1;}};
+            Net.copy(bounded,new ByteArrayOutputStream(),max);ok(read[0]==1);
+        }
+        ByteArrayOutputStream limited=new ByteArrayOutputStream();
+        fails(IOException.class,()->Net.copy(new ByteArrayInputStream(new byte[8200]),limited,8193));ok(limited.size()==8192);
+        for(int invalidByte:new int[]{-2,256,Integer.MAX_VALUE}){
+            InputStream broken=new InputStream(){public int read(){return invalidByte;}};
+            fails(IOException.class,()->Net.checkedBody(broken,-1,interrupted).read());
+        }
+        InputStream overReporting=new InputStream(){public int read(){return -1;}public int read(byte[] b,int off,int len){return len+1;}};
+        fails(IOException.class,()->Net.copy(overReporting,new ByteArrayOutputStream(),5));
         File dir=Files.createTempDirectory("audit-http").toFile();
         try(RuleStaging s=new RuleStaging(dir)){
             StringBuilder list=new StringBuilder();for(int i=0;i<1200;i++)list.append("||ad").append(i).append(".example.net^\n");

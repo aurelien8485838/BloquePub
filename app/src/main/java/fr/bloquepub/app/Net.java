@@ -47,7 +47,7 @@ final class Net {
                 if(length>=0&&n>length-count)throw new IOException("Longueur HTTPS dépassée");
                 count+=n;
             }
-            @Override public int read()throws IOException{budget.check();int n=in.read();accept(n==-1?-1:1);return n;}
+            @Override public int read()throws IOException{budget.check();int n=in.read();if(n < -1 || n > 255)throw new IOException("Lecture invalide");accept(n==-1?-1:1);return n;}
             @Override public int read(byte[] b,int off,int len)throws IOException{
                 if(off<0||len<0||off>b.length-len)throw new IndexOutOfBoundsException();
                 if(len==0)return 0;budget.check();int n=in.read(b,off,len);
@@ -74,14 +74,15 @@ final class Net {
     }
     static void copy(InputStream in,OutputStream out,int max)throws IOException{
         if(max<0)throw new IllegalArgumentException("Limite négative");
-        byte[] b=new byte[8192];int total=0;
+        byte[] b=new byte[(int)Math.min(8192L,(long)max+1)];int total=0;
         while(true){
             if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
-            int n=in.read(b);
+            int requested=(int)Math.min(b.length,(long)max-total+1);
+            int n=in.read(b,0,requested);
             if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
             if(n==-1)return;
             // A broken stream must not spin forever or bypass the byte budget.
-            if(n<=0||n>b.length)throw new IOException("Lecture sans progression ou invalide");
+            if(n<=0||n>requested)throw new IOException("Lecture sans progression ou invalide");
             if(n>max-total)throw new IOException("Limite de taille");
             total+=n;out.write(b,0,n);
         }

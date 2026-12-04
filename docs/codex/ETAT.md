@@ -97,3 +97,27 @@ Base distante confirmée cdec05872e63b84c646e225ceedd0f070be4d93c (CI 4721807668
 
 ### 1.9.6/35 — lot 2 local
 Préfiltre exact des longueurs de suffixes pendant la construction de Packed ; 20024 assertions différentielles supplémentaires, suites locales réussies. ABBA JVM synthétique : 56 845 640 → 36 191 992 octets alloués, médiane 310,1305 → 257,2545 ms, payload inchangé. Pas de mesure de pic vivant ou PSS. A-006 reste ouvert ; A-007 DNS/cache puis A-019 et Maven indépendant restent à traiter. Aucun push, aucune CI nouvelle revendiquée.
+
+### 1.9.6/35 — lot 3 local
+Cache DNS : évite le parsing sur hit exact, sans changement TTL/LRU ni validation des misses. 20 003 cas de régression supplémentaires, suites Java et contrôles Python réussis ; benchmark JVM 184 → 56 octets/hit. Voir AUDIT-1.9.6.md. Base ZIP lot2, distant non revérifié ; aucune publication. CI et mesures Android, profil mixte et A-006/A-019 restent ouverts.
+
+### 1.9.6/35 — lot 4 local
+Backoff TCP 1→5 s après trois cycles calmes, réveil sur file et cadence active 20 ms préservés ; traitement vide de l'adaptateur évité. Deux paires de benchmarks de 12 s : 22→8 polls, fake native ; suites Java et 135 Python réussies. HEAD de référence revérifié cdec05872e63b84c646e225ceedd0f070be4d93c. CI nouvelle et recette physique non exécutées. Prochain : rapports/UI A-019, profil mixte, A-006 et Maven indépendant. Voir AUDIT-1.9.6.md.
+
+## 1.9.6 — lot 5 local
+Préparation du rapport v2 hors UI, capture des champs et MemoryProbe au clic, garde globale et rejet des actions obsolètes à la pause. 137 tests Python, suites Java historiques, syntaxe Java, branding et supply-chain réussis ; aucune mesure de fluidité Android. Distant de référence confirmé cdec05872e63b84c646e225ceedd0f070be4d93c. Prochain : profil mixte DNS, coexistence index et Maven indépendant ; recette physique, CI et contre-audit requis. Voir AUDIT-1.9.6.md. Publication verrouillée.
+
+## 1.9.6 — lot 6 local
+Profil DNS mixte ABBA, 40 millions de consultations mesurées, 1/4 threads avec/sans diagnostics : allocations -47.2 à -54.5%, temps agrégé médian moyen -13.1 à -24.5%. Nouveau test concurrent 120000 consultations et saturation/expiration réussi, suites historiques préservées. Aucun changement applicatif. Base ZIP lot5, distant non revérifié. A-006, Maven indépendant, CI et recette physique restent ouverts. Voir AUDIT-1.9.6.md.
+
+## 1.9.6 — lot 7 local
+Scanner hosts sans regex, 512 assertions différentielles supplémentaires, suites locales réussies. Benchmark coexistence deux index ABBA sur 198577 domaines synthétiques et 22 embarqués : allocations -57,7% vs lot6, -67,8% vs 1.9.5 ; mémoire vivante quasiment inchangée. Liste distante inaccessible (DNS), A-006 reste partiel. Référence distante confirmée cdec05872e63b84c646e225ceedd0f070be4d93c. Maven indépendant, contre-audit et CI/Android restent ouverts. Voir AUDIT-1.9.6.md.
+
+## 1.9.6 — lot 8 local (Maven)
+Préparation A-008 sur base ZIP lot7, distant 1.9.5 cdec05872e63b84c646e225ceedd0f070be4d93c confirmé. Collecte manuelle sur branche indépendante, deux caches Gradle neufs, politique SHA-256 et test négatif préparés. Aucun fichier approuvé, aucune résolution réelle locale (Gradle absent). A-008 ouvert ; lancer CI d'audit autorisée, examiner provenance puis intégrer métadonnées revues. Contre-audit et recette Android restent à réaliser. Version et release verrouillée inchangées. Voir docs/AUDIT-MAVEN-CHECKSUMS.md.
+
+## 1.9.6 — lot 9, candidate consolidée locale
+Base distante codex/correction-1.9.5 cdec05872e63b84c646e225ceedd0f070be4d93c confirmée ; base de travail ZIP lot 8, manifeste conforme. Contre-audit ciblé des chemins modifiés, durcissement de la validation XML Maven (lecture bornée, texte inattendu, absence de seconde lecture, création exclusive). 144 tests Python et suites Java, branding et supply-chain réussis. Pas de nouvelle mesure de performance. CI complète, artefacts réels et recette Android requis ; A-006/A-008/A-019 restent ouverts. Pas de passage à 1.9.7 ni de publication. Voir AUDIT-1.9.6.md.
+
+## 1.9.6 — lot 10 local
+Durcissement des lectures HTTP bornées, 27 assertions nouvelles, suites locales réussies. Base distante c7459d6bfa8808e5943980836782898b6bd8ee4b, CI 47231921810 en cours lors du contrôle. Voir AUDIT-1.9.6.md. Publication verrouillée.

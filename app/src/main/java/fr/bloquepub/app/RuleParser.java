@@ -25,6 +25,7 @@ public final class RuleParser {
         }
     }
     private static void add(Set<String> set,String s)throws IOException{String d=domain(s);if(d!=null)set.add(d);if(set.size()>MAX_RULES)throw new IOException("Trop de règles");}
+    private static boolean asciiSpace(char ch){return ch==' '||ch=='\t'||ch=='\n'||ch=='\r'||ch=='\f'||ch=='\u000b';}
     private static void line(String s,Set<String>d,Set<String>a)throws IOException{
         s=s.trim();if(s.isEmpty()||s.startsWith("!")||s.startsWith("#"))return;
         if(s.startsWith("@@||")&&s.endsWith("^")){add(a,s.substring(4,s.length()-1));return;}
@@ -32,15 +33,19 @@ public final class RuleParser {
         int comment=s.indexOf('#');if(comment>=0)s=s.substring(0,comment).trim();
         // The default Java regex \s matches these six ASCII characters only.
         // A single token needs neither a regex nor a temporary String array.
-        boolean multi=false;
-        for(int i=0;i<s.length();i++){
-            char ch=s.charAt(i);
-            if(ch==' '||ch=='\t'||ch=='\n'||ch=='\r'||ch=='\f'||ch=='\u000b'){multi=true;break;}
+        int end=0;
+        while(end<s.length()&&!asciiSpace(s.charAt(end)))end++;
+        if(end==s.length()){add(d,s);return;}
+        // Only hosts prefixes admit multiple tokens. Do not allocate an array or
+        // substrings for unsupported lines; scan each accepted token once.
+        if(!((end==7&&s.startsWith("0.0.0.0"))||(end==9&&s.startsWith("127.0.0.1"))
+                ||(end==2&&s.startsWith("::"))||(end==3&&s.startsWith("::1"))))return;
+        while(end<s.length()){
+            while(end<s.length()&&asciiSpace(s.charAt(end)))end++;
+            int start=end;
+            while(end<s.length()&&!asciiSpace(s.charAt(end)))end++;
+            if(start<end)add(d,s.substring(start,end));
         }
-        if(!multi){add(d,s);return;}
-        String[] fields=s.split("\\s+");
-        if(fields.length>1&&(fields[0].equals("0.0.0.0")||fields[0].equals("127.0.0.1")||fields[0].equals("::")||fields[0].equals("::1"))){for(int i=1;i<fields.length;i++)add(d,fields[i]);}
-        else if(fields.length==1)add(d,s);
     }
     public static Parsed parseBoth(InputStream in)throws IOException{
         HashSet<String>d=new HashSet<>(),a=new HashSet<>();

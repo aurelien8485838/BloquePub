@@ -37,3 +37,19 @@ Puis étudier un bilan local à la demande : lanceur et navigateur par défaut, 
 Candidate partielle : parsing des lignes simples (A-007). Avant clôture : mesurer les listes réelles, pics de reconstruction et coexistence des index (A-006), allocations DNS/cache et UI, CPU/réveils (A-019), CI et recette physique comparative. Traiter séparément les empreintes Maven avec preuves indépendantes, sans approbation automatique. Voir AUDIT-1.9.6.md. Publication verrouillée.
 
 Lot 2 : préfiltre de longueurs pendant construction de l'index, benchmark ABBA et régressions différentielles réussis localement. Mesurer coexistence et pic réel, listes denses, DNS/cache et A-019 ; ne pas assimiler allocations cumulées et PSS. Voir AUDIT-1.9.6.md.
+
+Lot 3 : optimisation hits DNS, tests et benchmark JVM réussis. Mesurer trafic mixte et contention avant clôture ; poursuivre CPU/réveils et UI, coexistence des index, Maven indépendant et recette CI/Android.
+
+Lot 4 : cadence TCP inactive adaptative, traitement vide supprimé, tests hôte IPv4/IPv6 réussis ; mesurer CPU/veille et retransmissions sur Android. A-019 rapports/UI, A-006, profil DNS mixte et Maven restent ouverts. Publication verrouillée.
+
+Lot 5 : préparation asynchrone des rapports (A-019 partiel), contrôles statiques et historiques réussis ; mesurer latences UI, vérifier rotation/pause et exports Android. Poursuivre profil DNS mixte, A-006 et Maven indépendant avant consolidation ; ne pas publier.
+
+Lot 6 : profil mixte DNS et concurrence JVM validés, sans changement moteur ; latences individuelles, trafic réseau réel et ART restent à mesurer. Poursuivre A-006 coexistence et pic mémoire puis Maven indépendant et consolidation. Publication verrouillée.
+
+Lot 7 : scanner hosts et benchmark coexistence deux index sur JVM, A-006 partiel (liste distante indisponible, PSS et pic Android non mesurés). Poursuivre empreintes Maven sur branche indépendante, contre-audit et recette ; publication verrouillée.
+
+Lot 8 : collecte Maven A-008 préparée sur branche indépendante, contrôle strict et négatif à exécuter en CI ; preuve de provenance et approbation humaine avant intégration du XML. Ne pas fermer A-008 sans ces preuves. Contre-audit de tous les lots, A-006/A-019 et recette physique restent ouverts. Publication verrouillée.
+
+Lot 9 : contre-audit ciblé du delta et durcissement Maven local, 144 tests Python et suites Java réussis. Candidate consolidée pour CI de développement ; contre-audit intégral et validation physique restent incomplets. Exécuter CI sur branche de préparation, audit Maven sur branche dédiée et recette comparative Android avant clôture. A-006/A-008/A-019 restent ouverts ; publication verrouillée.
+
+Lot 10 : durcissement Net.copy et checkedBody, tests HTTP et suites locales réussis ; attendre preuves CI exactes et recette Android, A-006/A-008/A-019 ouverts.

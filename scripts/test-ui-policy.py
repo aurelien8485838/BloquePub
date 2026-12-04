@@ -179,4 +179,29 @@ class UiPolicy(unittest.TestCase):
         self.assertIn('ActivityNotFoundException|SecurityException',s)
         self.assertIn('setPositiveButton(R.string.ui_install_open_settings',s)
 
+    def test_report_preparation_off_main_thread(self):
+        s=source('TestCenterActivity')
+        prepare=s.split('private void prepareReport(',1)[1].split('private void deliverReport(',1)[0]
+        capture,worker=prepare.split('new Thread(',1)
+        for marker in ('notes.getText().toString()', 'manual[i].getSelectedItemPosition()', 'probe().report()', 'getApplicationContext()'):
+            self.assertIn(marker,capture)
+            self.assertNotIn(marker,worker)
+        self.assertIn('value=report(app,',worker)
+        self.assertLess(worker.index('value=report(app,'),worker.index('runOnUiThread('))
+        report=s.split('private static String report(',1)[1].split('void onSaveInstanceState',1)[0]
+        for marker in ('Debug.getPss()', 'memoryDetails()', 'enduranceProbe().report()', 'connectivity(app)', 'battery(app)'):
+            self.assertIn(marker,report)
+        for marker in ('notes.getText()', 'manual[i]', 'probe().report()'):
+            self.assertNotIn(marker,report)
+
+    def test_report_preparation_lifecycle_and_concurrency(self):
+        s=source('TestCenterActivity')
+        prepare=s.split('private void prepareReport(',1)[1].split('private void deliverReport(',1)[0]
+        for marker in ('!resumed||running||preparingReport||pendingExport!=null', 'REPORT_PREPARATION.compareAndSet(false,true)', 'finally{REPORT_PREPARATION.set(false);}', 'isFinishing()||isDestroyed()', '!resumed||token!=reportGeneration', 'if(output==null)', 'updateReportButtons()'):
+            self.assertIn(marker,prepare)
+        self.assertLess(prepare.index('!resumed||token!=reportGeneration'),prepare.index('deliverReport(action,output)'))
+        self.assertIn('onPause(){resumed=false;reportGeneration++;',s)
+        self.assertIn('if(running||preparingReport)return;',s)
+        for i in range(3): self.assertIn('()->prepareReport('+str(i)+')',s)
+
 if __name__ == '__main__': unittest.main(verbosity=2)

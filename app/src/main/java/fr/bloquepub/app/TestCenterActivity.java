@@ -16,6 +16,7 @@ import java.util.*;
 public final class TestCenterActivity extends Activity {
     private static final int EXPORT=41;
     private static final ReportIo REPORT_IO=new ReportIo();
+    private static final java.util.concurrent.atomic.AtomicBoolean REPORT_PREPARATION=new java.util.concurrent.atomic.AtomicBoolean();
     private static final String[] MANUAL={"Navigation Wi-Fi", "Navigation données mobiles", "UDP IPv4 via application externe", "UDP IPv6 via application externe", "TCP IPv4 via application externe", "TCP IPv6 via application externe", "Exceptions de domaines", "Exclusion d’applications", "Bascule Wi-Fi / mobile", "Mode avion puis reprise", "Veille 30 min", "Redémarrage du téléphone", "Actualisation des filtres", "Comparaison publicités sans / avec VPN", "Endurance 24 h et batterie", "Repli UDP après panne TCP réelle", "Installation / mise à jour avec signature compatible"};
     private static final String[] CHOICES={"Non testé", "Réussi (déclaré)", "Échec (déclaré)", "Non applicable"};
     private final Spinner[] manual=new Spinner[MANUAL.length];
@@ -31,7 +32,8 @@ public final class TestCenterActivity extends Activity {
     private NetworkDiagnostics.Snapshot startSnapshot;
     private long startAt;
     private int startBattery=-1;
-    private boolean running;
+    private boolean running, preparingReport, resumed;
+    private long reportGeneration;
     private BrandUi.Section memorySection,enduranceSection,manualSection;
     // Retain sensitive draft text only in process memory across configuration changes.
     private static final class Draft {
@@ -78,9 +80,9 @@ public final class TestCenterActivity extends Activity {
         TextView notesLabel=text(l,getString(R.string.ui_notes),16);
         notes=new EditText(this);notes.setId(View.generateViewId());notesLabel.setLabelFor(notes.getId());notes.setHint("Observations facultatives (sans adresse IP, identifiant ni donnée personnelle)");notes.setTextSize(16);notes.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);notes.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(4000)});notes.setMinLines(3);PrivacyUi.privateInput(notes);l.addView(notes);
         text(l,"Le rapport inclut le modèle, les dates, les compteurs et vos observations. Vérifiez son contenu avant export : le destinataire ou fournisseur de fichiers choisi peut le conserver. Les brouillons non exportés sont conservés en mémoire uniquement et peuvent être perdus si Android arrête le processus.",14);
-        copy=button(l,"Copier le rapport complet",()->{if(PrivacyUi.copySensitive(this,"Rapport Pépouze",report())&&Build.VERSION.SDK_INT<33)Toast.makeText(this,"Rapport copié",Toast.LENGTH_SHORT).show();});
-        share=button(l,"Partager le rapport texte",()->{Intent i=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,report()).putExtra(Intent.EXTRA_SUBJECT,"Rapport Pépouze");startActivity(Intent.createChooser(i,"Partager le rapport"));});
-        save=button(l,"Enregistrer le rapport (.txt)",()->{if(pendingExport!=null)return;if(REPORT_IO.busy()){Toast.makeText(this,"Enregistrement déjà en cours",Toast.LENGTH_SHORT).show();return;}pendingExport=report();Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain").putExtra(Intent.EXTRA_TITLE,"Pepouze-rapport-"+BuildConfig.VERSION_NAME+".txt");try{startActivityForResult(i,EXPORT);}catch(RuntimeException e){pendingExport=null;Toast.makeText(this,"Sélecteur de fichier indisponible",Toast.LENGTH_LONG).show();}});
+        copy=button(l,"Copier le rapport complet",()->prepareReport(0));
+        share=button(l,"Partager le rapport texte",()->prepareReport(1));
+        save=button(l,"Enregistrer le rapport (.txt)",()->prepareReport(2));
         if(state!=null){memorySection.setExpanded(state.getBoolean("memory_open"));enduranceSection.setExpanded(state.getBoolean("endurance_open"));manualSection.setExpanded(state.getBoolean("manual_open"));network.setChecked(state.getBoolean("network"));int[] values=state.getIntArray("manual");if(values!=null)for(int i=0;i<Math.min(values.length,manual.length);i++)if(values[i]>=0&&values[i]<CHOICES.length)manual[i].setSelection(values[i]);}
         Object retained=getLastNonConfigurationInstance();if(retained instanceof Draft){Draft draft=(Draft)retained;automatic=draft.automatic;pendingExport=draft.pending;notes.setText(draft.notes);result.setText(automatic);}
         captureBaseline();
@@ -103,11 +105,12 @@ public final class TestCenterActivity extends Activity {
     private void confirmClearEndurance(){if(endurance().isBusy()){Toast.makeText(this,R.string.endurance_busy,Toast.LENGTH_SHORT).show();return;}new AlertDialog.Builder(this).setTitle(R.string.ui_clear_report).setMessage(R.string.ui_clear_report_detail).setNegativeButton("Annuler",null).setPositiveButton("Effacer",(d,w)->{if(endurance().isBusy()){Toast.makeText(this,R.string.endurance_busy,Toast.LENGTH_SHORT).show();return;}endurance().clear();enduranceStatus.setText(endurance().status());}).show();}
     private void startEndurance(int minutes){if(running||!endurance().start(minutes)){Toast.makeText(this,R.string.endurance_busy,Toast.LENGTH_SHORT).show();return;}enduranceStatus.setText(endurance().status());}
     private void captureBaseline(){startStats=DnsVpn.diagnostics;startSnapshot=startStats.snapshot();startAt=SystemClock.elapsedRealtime();startBattery=battery();}
-    private int battery(){BatteryManager b=getSystemService(BatteryManager.class);int v=b==null?-1:b.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);return v>=0&&v<=100?v:-1;}
-    private String connectivity(){try{ConnectivityManager c=getSystemService(ConnectivityManager.class);Network n=c==null?null:c.getActiveNetwork();NetworkCapabilities x=n==null?null:c.getNetworkCapabilities(n);if(x==null)return "indisponible";return "Wi-Fi="+x.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)+", mobile="+x.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)+", VPN="+x.hasTransport(NetworkCapabilities.TRANSPORT_VPN)+", validé="+x.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)+", DNS privé actif="+privateDns(c,n);}catch(RuntimeException e){return "indisponible";}}
-    private String privateDns(ConnectivityManager c,Network n){if(Build.VERSION.SDK_INT<28)return "non applicable";LinkProperties p=c.getLinkProperties(n);return p==null?"inconnu":Boolean.toString(p.isPrivateDnsActive());}
-    private void setRunning(boolean b){running=b;run.setEnabled(!b);cancel.setEnabled(b);cancel.setVisibility(b?View.VISIBLE:View.GONE);network.setEnabled(!b);copy.setEnabled(!b);save.setEnabled(!b);share.setEnabled(!b);}
-    private void start(){if(running)return;probe().cancelUnfinished();probeStatus.setText(probe().status());captureBaseline();setRunning(true);automatic="Campagne en cours (résultat non définitif).\n";result.setText(automatic);run.setText(R.string.ui_tests_running);boolean consent=network.isChecked();
+    private int battery(){return battery(this);}
+    private static int battery(Context context){BatteryManager b=context.getSystemService(BatteryManager.class);int v=b==null?-1:b.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);return v>=0&&v<=100?v:-1;}
+    private static String connectivity(Context context){try{ConnectivityManager c=context.getSystemService(ConnectivityManager.class);Network n=c==null?null:c.getActiveNetwork();NetworkCapabilities x=n==null?null:c.getNetworkCapabilities(n);if(x==null)return "indisponible";return "Wi-Fi="+x.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)+", mobile="+x.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)+", VPN="+x.hasTransport(NetworkCapabilities.TRANSPORT_VPN)+", validé="+x.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)+", DNS privé actif="+privateDns(c,n);}catch(RuntimeException e){return "indisponible";}}
+    private static String privateDns(ConnectivityManager c,Network n){if(Build.VERSION.SDK_INT<28)return "non applicable";LinkProperties p=c.getLinkProperties(n);return p==null?"inconnu":Boolean.toString(p.isPrivateDnsActive());}
+    private void setRunning(boolean b){running=b;run.setEnabled(!b);cancel.setEnabled(b);cancel.setVisibility(b?View.VISIBLE:View.GONE);network.setEnabled(!b);updateReportButtons();}
+    private void start(){if(running||preparingReport)return;probe().cancelUnfinished();probeStatus.setText(probe().status());captureBaseline();setRunning(true);automatic="Campagne en cours (résultat non définitif).\n";result.setText(automatic);run.setText(R.string.ui_tests_running);boolean consent=network.isChecked();
         worker=new Thread(()->{
             SelfTest.Report r=new SelfTest.Report();long t=SystemClock.elapsedRealtime(),cpu=Debug.threadCpuTimeNanos();long pss=Debug.getPss();
             try{RuleParser.Parsed p=RuleParser.parseBoth(getAssets().open("domains.txt"));Rules.Snapshot live=Rules.snapshot;SelfTest.offline(r,p,live::blocked);}catch(Exception|LinkageError|AssertionError e){r.add("LOCAL-SUITE",SelfTest.Status.FAIL,e.getClass().getSimpleName());}
@@ -119,13 +122,49 @@ public final class TestCenterActivity extends Activity {
         },"pepouze-self-test");worker.start();
     }
     private static String memoryDetails(){Debug.MemoryInfo m=new Debug.MemoryInfo();Debug.getMemoryInfo(m);StringBuilder b=new StringBuilder("Mémoire Android (Kio, catégories non nécessairement additives):");for(String key:new String[]{"summary.java-heap","summary.native-heap","summary.code","summary.stack","summary.graphics","summary.private-other","summary.system","summary.total-pss","summary.total-swap"})b.append("\n").append(key).append(": ").append(m.getMemoryStat(key));return b.toString();}
-    private String report(){StringBuilder b=new StringBuilder("PEPOUZE TEST REPORT v2\n");SimpleDateFormat fmt=new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'",Locale.ROOT);fmt.setTimeZone(TimeZone.getTimeZone("UTC"));b.append("UTC: ").append(fmt.format(new Date())).append("\nVersion: ").append(BuildConfig.VERSION_NAME).append(" / ").append(BuildConfig.VERSION_CODE).append("\nAndroid API: ").append(Build.VERSION.SDK_INT).append("\nModèle: ").append(Build.MODEL).append("\nABI: ").append(Arrays.toString(Build.SUPPORTED_ABIS)).append("\nVPN actif: ").append(DnsVpn.active).append(" | reprise: ").append(DnsVpn.recovering).append(" | TCP: ").append(DnsVpn.tcpHealth.state()).append("\nRéseau vu par Pépouze (hors tunnel): ").append(connectivity()).append("\n");
-        Rules.Snapshot rules=Rules.snapshot;b.append("Index courant blocages/exceptions: ").append(rules.index.denyCount()).append(" / ").append(rules.index.allowCount()).append("\nIndex tableaux utiles octets: ").append(rules.index.payloadBytes()).append("\nDernière actualisation filtres (epoch ms): ").append(getSharedPreferences("bp",0).getLong("filters",0)).append("\n");
+    private void updateReportButtons(){boolean enabled=!running&&!preparingReport;copy.setEnabled(enabled);save.setEnabled(enabled);share.setEnabled(enabled);}
+    private void prepareReport(int action){
+        if(!resumed||running||preparingReport||pendingExport!=null)return;
+        if(action==2&&REPORT_IO.busy()){Toast.makeText(this,"Enregistrement déjà en cours",Toast.LENGTH_SHORT).show();return;}
+        // Views and MemoryProbe belong to the main thread. Capture immutable values before dispatch.
+        StringBuilder manualText=new StringBuilder();
+        for(int i=0;i<MANUAL.length;i++)manualText.append(MANUAL[i]).append(" : ").append(CHOICES[manual[i].getSelectedItemPosition()]).append('\n');
+        final String manualReport=manualText.toString(), observations=notes.getText().toString(), campaign=automatic, memoryReport=probe().report();
+        final NetworkDiagnostics baselineStats=startStats;
+        final NetworkDiagnostics.Snapshot baselineSnapshot=startSnapshot;
+        final long baselineAt=startAt;
+        final int baselineBattery=startBattery;
+        final Context app=getApplicationContext();
+        final long token=++reportGeneration;
+        if(!REPORT_PREPARATION.compareAndSet(false,true)){Toast.makeText(this,"Préparation déjà en cours",Toast.LENGTH_SHORT).show();return;}
+        preparingReport=true;updateReportButtons();run.setEnabled(false);
+        try{new Thread(()->{
+            String value=null;
+            try{value=report(app,campaign,memoryReport,manualReport,observations,baselineStats,baselineSnapshot,baselineAt,baselineBattery);}catch(RuntimeException ignored){}finally{REPORT_PREPARATION.set(false);}
+            final String output=value;
+            runOnUiThread(()->{
+                if(isFinishing()||isDestroyed())return;
+                preparingReport=false;updateReportButtons();run.setEnabled(!running);
+                if(!resumed||token!=reportGeneration)return;
+                if(output==null){Toast.makeText(this,"Préparation du rapport impossible",Toast.LENGTH_LONG).show();return;}
+                deliverReport(action,output);
+            });
+        },"bp-report-prepare").start();}catch(RuntimeException e){REPORT_PREPARATION.set(false);preparingReport=false;updateReportButtons();run.setEnabled(!running);Toast.makeText(this,"Préparation du rapport impossible",Toast.LENGTH_LONG).show();}
+    }
+    private void deliverReport(int action,String output){
+        try{
+            if(action==0){if(PrivacyUi.copySensitive(this,"Rapport Pépouze",output)&&Build.VERSION.SDK_INT<33)Toast.makeText(this,"Rapport copié",Toast.LENGTH_SHORT).show();}
+            else if(action==1){Intent i=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,output).putExtra(Intent.EXTRA_SUBJECT,"Rapport Pépouze");startActivity(Intent.createChooser(i,"Partager le rapport"));}
+            else{pendingExport=output;Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain").putExtra(Intent.EXTRA_TITLE,"Pepouze-rapport-"+BuildConfig.VERSION_NAME+".txt");startActivityForResult(i,EXPORT);}
+        }catch(RuntimeException e){pendingExport=null;Toast.makeText(this,"Export indisponible",Toast.LENGTH_LONG).show();}
+    }
+    private static String report(Context app,String automatic,String memoryReport,String manualReport,String observations,NetworkDiagnostics startStats,NetworkDiagnostics.Snapshot startSnapshot,long startAt,int startBattery){StringBuilder b=new StringBuilder("PEPOUZE TEST REPORT v2\n");SimpleDateFormat fmt=new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'",Locale.ROOT);fmt.setTimeZone(TimeZone.getTimeZone("UTC"));b.append("UTC: ").append(fmt.format(new Date())).append("\nVersion: ").append(BuildConfig.VERSION_NAME).append(" / ").append(BuildConfig.VERSION_CODE).append("\nAndroid API: ").append(Build.VERSION.SDK_INT).append("\nModèle: ").append(Build.MODEL).append("\nABI: ").append(Arrays.toString(Build.SUPPORTED_ABIS)).append("\nVPN actif: ").append(DnsVpn.active).append(" | reprise: ").append(DnsVpn.recovering).append(" | TCP: ").append(DnsVpn.tcpHealth.state()).append("\nRéseau vu par Pépouze (hors tunnel): ").append(connectivity(app)).append("\n");
+        Rules.Snapshot rules=Rules.snapshot;b.append("Index courant blocages/exceptions: ").append(rules.index.denyCount()).append(" / ").append(rules.index.allowCount()).append("\nIndex tableaux utiles octets: ").append(rules.index.payloadBytes()).append("\nDernière actualisation filtres (epoch ms): ").append(app.getSharedPreferences("bp",0).getLong("filters",0)).append("\n");
         b.append("\n").append(automatic).append("\nCOMPTEURS RÉELS (passifs, cumulés depuis le dernier tunnel)\n");NetworkDiagnostics d=DnsVpn.diagnostics;NetworkDiagnostics.Snapshot end=d.snapshot();boolean same=d==startStats;
-        b.append("Même instance de tunnel depuis le début de l’observation: ").append(same).append("\nDurée observation ms: ").append(SystemClock.elapsedRealtime()-startAt).append("\nBatterie début/fin (%): ").append(startBattery).append(" / ").append(battery()).append(" (non attribuable à Pépouze seul)\nPSS actuel Kio: ").append(Debug.getPss()).append("\n").append(memoryDetails()).append("\n").append(end.details()).append("\n");
+        b.append("Même instance de tunnel depuis le début de l’observation: ").append(same).append("\nDurée observation ms: ").append(SystemClock.elapsedRealtime()-startAt).append("\nBatterie début/fin (%): ").append(startBattery).append(" / ").append(battery(app)).append(" (non attribuable à Pépouze seul)\nPSS actuel Kio: ").append(Debug.getPss()).append("\n").append(memoryDetails()).append("\n").append(end.details()).append("\n");
         String[] channels={"UDP4","UDP6","TCP4","TCP6"};for(int i=0;i<4;i++){long[] x=end.rows[i];b.append(channels[i]).append(" total=").append(x[0]).append(" bloquées=").append(x[1]).append(" échecs=").append(x[2]).append(" moyenne_ms=").append(x[0]==0?"N/A":end.mean(i)).append(" max_ms=").append(x[4]).append(" rejets=").append(x[5]).append(" pertes=").append(x[6]);if(same)b.append(" delta_total=").append(x[0]-startSnapshot.rows[i][0]).append(" delta_blocages=").append(x[1]-startSnapshot.rows[i][1]);b.append('\n');}
-        b.append("\n").append(probe().report()).append("\n").append(endurance().report()).append("\n");
-        b.append("Sessions TCP v4/v6: ").append(Arrays.toString(end.sessions)).append("\nPaquets invalides/non pris en charge: ").append(end.invalidPackets).append("\n\nRECETTE MANUELLE (déclarations utilisateur, non vérifiées automatiquement)\n");for(int i=0;i<MANUAL.length;i++)b.append(MANUAL[i]).append(" : ").append(CHOICES[manual[i].getSelectedItemPosition()]).append('\n');b.append("Observations : ").append(notes.getText()).append("\n\nLIMITES : les tests internes ne traversent pas le TUN; les compteurs passifs ne prouvent pas à eux seuls un échange précis. Aucun taux de blocage réel ni garantie 100 %. Pas de journal de navigation.\n");return b.toString();}
+        b.append("\n").append(memoryReport).append("\n").append(((PepouzeApp)app).enduranceProbe().report()).append("\n");
+        b.append("Sessions TCP v4/v6: ").append(Arrays.toString(end.sessions)).append("\nPaquets invalides/non pris en charge: ").append(end.invalidPackets).append("\n\nRECETTE MANUELLE (déclarations utilisateur, non vérifiées automatiquement)\n");b.append(manualReport);b.append("Observations : ").append(observations).append("\n\nLIMITES : les tests internes ne traversent pas le TUN; les compteurs passifs ne prouvent pas à eux seuls un échange précis. Aucun taux de blocage réel ni garantie 100 %. Pas de journal de navigation.\n");return b.toString();}
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putBoolean("network",network.isChecked());out.putBoolean("memory_open",memorySection.isExpanded());out.putBoolean("endurance_open",enduranceSection.isExpanded());out.putBoolean("manual_open",manualSection.isExpanded());int[] a=new int[manual.length];for(int i=0;i<a.length;i++)a[i]=manual[i].getSelectedItemPosition();out.putIntArray("manual",a);}
     @Override protected void onActivityResult(int request,int code,Intent data){
         super.onActivityResult(request,code,data);
@@ -144,6 +183,7 @@ public final class TestCenterActivity extends Activity {
                 Toast.makeText(this,"Enregistrement déjà en cours",Toast.LENGTH_SHORT).show();
         }catch(RuntimeException e){Toast.makeText(this,"Échec de l’enregistrement",Toast.LENGTH_LONG).show();}
     }
-    @Override protected void onResume(){super.onResume();if(probeStatus!=null)probeStatus.setText(probe().status());if(enduranceStatus!=null)enduranceStatus.setText(endurance().status());}
+    @Override protected void onResume(){super.onResume();resumed=true;if(probeStatus!=null)probeStatus.setText(probe().status());if(enduranceStatus!=null)enduranceStatus.setText(endurance().status());}
+    @Override protected void onPause(){resumed=false;reportGeneration++;super.onPause();}
     @Override protected void onDestroy(){Thread t=worker;if(t!=null)t.interrupt();super.onDestroy();}
 }
