@@ -46,11 +46,23 @@ final class SecurityDomainFeed {
         current.mergeRules(builtIn,user);
         return candidate(current.deny,current.allow,security);
     }
-    /** Stage an independent candidate index; exceptions retain absolute priority. */
-    static FilterIndex candidate(Set<String> base,Set<String> exceptions,Set<String> security)throws IOException {
+    /** Exact union capacity without allocating a merged set or building a disposable index.
+     * Inputs must be normalized, stable sets owned by the caller. */
+    static void validateCapacity(Set<String> base,Set<String> exceptions,Set<String> security)throws IOException {
         RuleParser.checkInterrupted();
         if(base.size()>RuleParser.MAX_RULES||security.size()>MAX_DOMAINS||exceptions.size()>RuleParser.MAX_RULES)
             throw new IOException("Security candidate too large");
+        int count=base.size();
+        for(String domain:security){
+            RuleParser.checkInterrupted();
+            if(!base.contains(domain)&&++count>RuleParser.MAX_RULES)
+                throw new IOException("Security candidate too large");
+        }
+        RuleParser.checkInterrupted();
+    }
+    /** Stage an independent candidate index; exceptions retain absolute priority. */
+    static FilterIndex candidate(Set<String> base,Set<String> exceptions,Set<String> security)throws IOException {
+        validateCapacity(base,exceptions,security);
         Set<String> merged=new HashSet<>(base);
         for(String domain:security){RuleParser.checkInterrupted();merged.add(domain);if(merged.size()>RuleParser.MAX_RULES)throw new IOException("Security candidate too large");}
         FilterIndex result=new FilterIndex(merged,exceptions);

@@ -33,8 +33,8 @@ final class SecurityFeedStore {
 
     private static final class Record {
         final SecurityFeedManifest manifest;
-        final byte[] body;
-        Record(SecurityFeedManifest manifest, byte[] body) { this.manifest = manifest; this.body = body; }
+        final Set<String> domains;
+        Record(SecurityFeedManifest manifest, Set<String> domains) { this.manifest = manifest; this.domains = domains; }
     }
 
     /** Read even an expired authenticated record to retain its rollback floor. */
@@ -54,8 +54,8 @@ final class SecurityFeedStore {
                     sequence, expires, length, digest, signature);
             byte[] body = new byte[m.length()]; in.readFully(body);
             if (in.read() != -1) throw new IOException("Trailing security store data");
-            validateBody(m, body);
-            return new Record(m, body);
+            // Reuse the parsed, immutable set; do not retain the body or parse it twice.
+            return new Record(m, validateBody(m, body));
         }
     }
 
@@ -82,9 +82,9 @@ final class SecurityFeedStore {
 
     synchronized Snapshot snapshot(long now) throws IOException {
         Record record = read();
-        if (record == null || now < 0 || record.manifest.expires() <= now)
-            throw new IOException("No fresh security feed");
-        return new Snapshot(record.manifest, validateBody(record.manifest, record.body));
+        if (record == null) throw new IOException("No fresh security feed");
+        SecurityFeedManifest.requireFresh(record.manifest.expires(),now);
+        return new Snapshot(record.manifest, record.domains);
     }
 
     synchronized Set<String> load(long now) throws IOException {
@@ -112,6 +112,7 @@ final class SecurityFeedStore {
                 digest == null || digest.length != 32 || signature == null || signature.length == 0 || signature.length > 512)
             throw new IOException("Invalid security record");
         byte[] content = body.clone(), hash = digest.clone(), sig = signature.clone();
+        SecurityFeedManifest.requireFresh(expires,now);
         SecurityFeedManifest m = SecurityFeedManifest.verify(source, key, floor(), now, source,
                 sequence, expires, content.length, hash, sig);
         validateBody(m, content);

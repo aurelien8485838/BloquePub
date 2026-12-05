@@ -110,7 +110,7 @@ public final class DnsVpn extends VpnService {
             }
             tun=b.establish();if(tun==null||stopping)throw new IOException("VPN indisponible");
             final long token=++generation;final ParcelFileDescriptor fd=tun;
-            final Resolver localResolver=new Resolver(Net::resolve, SystemClock::elapsedRealtime);resolver=localResolver;watchNetwork();
+            final Resolver localResolver=new Resolver(Net::resolve, SystemClock::elapsedRealtime,()->Rules.current().generation());resolver=localResolver;watchNetwork();
             workers=new ThreadPoolExecutor(4,4,30,TimeUnit.SECONDS,new ArrayBlockingQueue<>(32));workers.allowCoreThreadTimeOut(true);
             tcpWorkers=new ThreadPoolExecutor(2,2,30,TimeUnit.SECONDS,new ArrayBlockingQueue<>(8));tcpWorkers.allowCoreThreadTimeOut(true);
             final NetworkDiagnostics stats=new NetworkDiagnostics();diagnostics=stats;localResolver.diagnostics(stats);
@@ -146,7 +146,7 @@ public final class DnsVpn extends VpnService {
         }catch(Exception | LinkageError e){/* Recovery and error publication are serialized by tunnelFailed on MAIN. */}finally{if(tcp4!=null)tcp4.close();if(tcp6!=null)tcp6.close();MAIN.post(()->tunnelFailed(token,"Tunnel interrompu"));}
     }
     private byte[] resolveDns(byte[] query,Resolver r,NetworkDiagnostics stats,int channel)throws IOException{
-        return DnsPolicy.resolve(query,name->Rules.snapshot.blocked(name),r,stats,channel,SystemClock::elapsedRealtime);
+        return DnsPolicy.resolveCurrent(query,Rules::current,r,stats,channel,SystemClock::elapsedRealtime);
     }
     private void send(FileOutputStream out,Packet p,byte[] r,Dns.Question q,long token){
         // Respect the client UDP limit and MTU. TCP is handled locally when available.

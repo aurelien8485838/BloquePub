@@ -20,6 +20,39 @@ def contrast(a, b):
     return (high+.05)/(low+.05)
 
 class UiPolicy(unittest.TestCase):
+    def test_security_status_distinct_from_tunnel(self):
+        s=source('MainActivity')
+        self.assertIn('securityStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE)',s)
+        self.assertIn('setIfChanged(securityStatus,Rules.current().homeProtectionText(state.full()))',s)
+        self.assertIn('R.string.ui_security_status',s)
+        self.assertIn('protection==Protection.ACTIVE&&!tunnelReady',source('SecurityRulePublication'))
+    def test_shared_security_diagnostics_entry_points(self):
+        main=source('MainActivity'); center=source('TestCenterActivity'); shared=source('SecurityDiagnosticActivity')
+        for host in (main,center):
+            self.assertIn('extends SecurityDiagnosticActivity',host)
+            self.assertIn('getString(R.string.ui_device_security)',host)
+            self.assertIn('super.onResume()',host)
+            self.assertIn('super.onPause()',host)
+            self.assertIn('super.onActivityResult(',host)
+            self.assertNotIn('getActiveAdmins()',host)
+        self.assertIn('this::deviceSecurity',main)
+        self.assertIn('if(!resumed||operationBlocked())return;deviceSecurity();',center)
+        self.assertIn('if(request==SECURITY_EXPORT)receiveSecurityExport(code,data);',shared)
+        self.assertIn('securityResumed=false;permissionsRequest++;super.onPause();',shared)
+        self.assertIn('!securityResumed||request!=permissionsRequest',shared)
+        self.assertNotIn('SecurityDiagnosticActivity',(MAIN/'AndroidManifest.xml').read_text())
+        self.assertIn('private static final int SECURITY_EXPORT=12;',shared)
+        self.assertIn('private static final int EXPORT=41, IMPORT=42;',center)
+    def test_exception_status_tracks_applied_revision(self):
+        s=source('MainActivity')
+        r=source('Rules')
+        self.assertIn('Rules.exceptionsPending()?View.VISIBLE:View.GONE',s)
+        self.assertIn('Rules.isCurrentExceptionEdit(edit)',s)
+        self.assertIn('applied&&!Rules.exceptionsPending()',s)
+        self.assertEqual(r.count('exceptionRevision.published(merged.revision)'),2)
+        self.assertEqual(r.count('synchronized(exceptionRevision)'),2)
+        self.assertLess(r.index('putString("exceptions",raw)'),r.index('return exceptionRevision.saved()'))
+        self.assertIn('revision=exceptionRevision.current()',r)
     def test_shared_native_style(self):
         for name in ('MainActivity','TestCenterActivity'):
             self.assertIn('BrandUi.content(scroll)',source(name))
@@ -49,7 +82,9 @@ class UiPolicy(unittest.TestCase):
         self.assertEqual(positions,sorted(positions))
     def test_status_announcement_only_when_changed(self):
         s=source('MainActivity')
-        self.assertEqual(s.count('ACCESSIBILITY_LIVE_REGION_POLITE'),1)
+        self.assertEqual(s.count('ACCESSIBILITY_LIVE_REGION_POLITE'),2)
+        self.assertIn('securityStatus.setAccessibilityLiveRegion',s)
+        self.assertIn('setIfChanged(securityStatus,',s)
         self.assertIn('status.setAccessibilityLiveRegion',s)
         self.assertIn('if(!android.text.TextUtils.equals(v.getText(),value))v.setText(value)',s)
         self.assertIn('setIfChanged(status,',s)
@@ -140,7 +175,7 @@ class UiPolicy(unittest.TestCase):
     def test_domain_validation_keeps_dialog_open(self):
         s=source('MainActivity').split('private void exceptions()',1)[1].split('private void appExceptions()',1)[0]
         self.assertIn('ExceptionInput.validate(raw)',s)
-        self.assertLess(s.index('e.setError('),s.index('putString("exceptions",raw)'))
+        self.assertLess(s.index('e.setError('),s.index('Rules.saveExceptions(app,raw)'))
         self.assertIn('setPositiveButton("Enregistrer",null)',s)
         self.assertIn('R.string.ui_exceptions_pending',s)
     def test_destructive_report_actions_confirmed(self):
@@ -160,7 +195,7 @@ class UiPolicy(unittest.TestCase):
         s=source('MainActivity').split('private void exceptions()',1)[1].split('private void appExceptions()',1)[0]
         self.assertIn('ExceptionInput.acceptsEdit',s)
         self.assertIn('return dest.subSequence(dstart,dend)',s)
-        self.assertLess(s.index('ExceptionInput.validate(raw)'),s.index('putString("exceptions",raw)'))
+        self.assertLess(s.index('ExceptionInput.validate(raw)'),s.index('Rules.saveExceptions(app,raw)'))
     def test_app_inventory_background(self):
         s=source('MainActivity').split('private void appExceptions()',1)[1].split('private void showAppExceptions',1)[0]
         self.assertLess(s.index('new Thread('),s.index('queryIntentActivities'))

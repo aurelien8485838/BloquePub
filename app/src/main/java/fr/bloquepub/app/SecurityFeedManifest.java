@@ -7,6 +7,13 @@ import java.util.Objects;
 
 /** Experimental signed manifest contract. Trust anchor and rollback floor must be supplied locally. */
 final class SecurityFeedManifest {
+    // Provisional admission window, in wall-clock milliseconds. This is a limit on
+    // remaining validity, not proof of issuance time or a trustworthy device clock.
+    static final long MAX_REMAINING_MS = 7L * 24 * 60 * 60 * 1000;
+    static void requireFresh(long expires,long now)throws IOException {
+        if(now<0 || expires<=now || expires-now>MAX_REMAINING_MS)
+            throw new IOException("Security feed outside permitted validity window");
+    }
     private final String source;
     private final long sequence, expires;
     private final int length;

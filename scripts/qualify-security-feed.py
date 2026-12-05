@@ -29,7 +29,7 @@ def inspect(path):
             continue
         domain = line.lower()
         labels = domain.split(b'.')
-        if len(domain) > 253 or len(labels) < 2 or not all(LABEL.fullmatch(x) for x in labels) or not TLD.fullmatch(labels[-1]):
+        if domain == b'localhost.localdomain' or len(domain) > 253 or len(labels) < 2 or not all(LABEL.fullmatch(x) for x in labels) or not TLD.fullmatch(labels[-1]):
             raise ValueError('invalid domain')
         domains.add(domain)
         count += 1

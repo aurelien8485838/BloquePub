@@ -22,7 +22,7 @@ class Preflight(unittest.TestCase):
         self.assertNotIn('bad.example', str(r))
 
     def test_invalid(self):
-        for data in (b'', b'# only', b'bad.example\r', b'https://bad.example', b'@@||bad.example^', b'bad..example', b'127.0.0.1', b'a_b.example', b'bad.example ', b'x'*255, b'\xff'):
+        for data in (b'', b'# only', b'bad.example\r', b'https://bad.example', b'@@||bad.example^', b'bad..example', b'127.0.0.1', b'a_b.example', b'bad.example ', b'LOCALHOST.localdomain', b'x'*255, b'\xff'):
             with self.subTest(data=data), self.assertRaises(ValueError):
                 self.inspect(data)
 

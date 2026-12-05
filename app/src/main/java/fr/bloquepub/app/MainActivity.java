@@ -12,8 +12,8 @@ import android.graphics.drawable.GradientDrawable;
 import java.text.DateFormat;
 import java.util.Date;
 
-public final class MainActivity extends Activity {
-    private TextView status,count,details,statusDetail,sessionScope;private LinearLayout hero;private BrandUi.Section settings;private int heroBackground=-1,heroText=-1;private long lastBlocked=Long.MIN_VALUE;private String lastRefreshStatus,lastFilterStatus,lastApkStatus,lastError;private ImageView logo,mascot;private Button toggle,install,diagnosticButton,appsButton;private final Handler h=new Handler(Looper.getMainLooper());private boolean resumed, checkingInstall;private long fastUntil,appsRequest,installRequest,diagnosticRequest;private long lastFilterTime=Long.MIN_VALUE;private String filterLabel;
+public final class MainActivity extends SecurityDiagnosticActivity {
+    private TextView status,count,details,statusDetail,sessionScope,securityStatus,exceptionStatus;private LinearLayout hero;private BrandUi.Section settings;private int heroBackground=-1,heroText=-1;private long lastBlocked=Long.MIN_VALUE;private String lastRefreshStatus,lastFilterStatus,lastApkStatus,lastError;private ImageView logo,mascot;private Button toggle,install,diagnosticButton,appsButton;private final Handler h=new Handler(Looper.getMainLooper());private boolean resumed, checkingInstall;private long fastUntil,appsRequest,installRequest,diagnosticRequest;private long lastFilterTime=Long.MIN_VALUE;private String filterLabel;
     private final Runnable tick=new Runnable(){public void run(){if(!resumed)return;render();h.postDelayed(this,UiRefresh.interval(DnsVpn.active,DnsVpn.recovering||DnsVpn.tcpHealth.state()==TcpHealth.State.STARTING||SystemClock.elapsedRealtime()<fastUntil));}};
     private void refreshSoon(){fastUntil=SystemClock.elapsedRealtime()+5000;if(resumed){h.removeCallbacks(tick);h.post(tick);}}
     private static void setIfChanged(TextView v,CharSequence value){if(!android.text.TextUtils.equals(v.getText(),value))v.setText(value);}
@@ -47,6 +47,12 @@ public final class MainActivity extends Activity {
         status=text("",24);bold(status);status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);status.setTextColor(getColor(R.color.pepouze_onsurface));hero.addView(status);
         statusDetail=text("",16);statusDetail.setTextColor(getColor(R.color.pepouze_onsurface));hero.addView(statusDetail);
         toggle=button(hero,getString(R.string.enable_protection),()->{if(DnsVpn.active||DnsVpn.recovering){stopService(new Intent(this,DnsVpn.class));}else{Intent i=android.net.VpnService.prepare(this);if(i!=null)startActivityForResult(i,10);else startVpn();}refreshSoon();},0,true);
+        LinearLayout securityCard=card(l,R.color.pepouze_surface,16);
+        TextView securityHeading=text(getString(R.string.ui_security_status),16);bold(securityHeading);securityCard.addView(securityHeading);
+        securityStatus=text("",14);securityStatus.setTextColor(getColor(R.color.pepouze_onsurface));
+        securityStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);securityCard.addView(securityStatus);
+        exceptionStatus=text(getString(R.string.ui_exceptions_unapplied),14);exceptionStatus.setTextColor(getColor(R.color.pepouze_error));
+        exceptionStatus.setVisibility(View.GONE);securityCard.addView(exceptionStatus);
         BrandUi.heading(l,R.string.ui_activity);
         LinearLayout stats=card(l,R.color.pepouze_surface,16);
         TextView countLabel=text(getString(R.string.ui_blocked_label),16);stats.addView(countLabel);
@@ -69,6 +75,7 @@ public final class MainActivity extends Activity {
         BrandUi.heading(options,R.string.ui_diagnostics);
         diagnosticButton=button(options,getString(R.string.ui_diagnostic),this::diagnostic,R.drawable.ic_pepouze_activity,false);
         button(options,getString(R.string.ui_test_center),()->startActivity(new Intent(this,TestCenterActivity.class)),0,false);
+        button(options,getString(R.string.ui_device_security),this::deviceSecurity, R.drawable.ic_pepouze_shield,false);
         BrandUi.heading(options,R.string.ui_limits);
         TextView about=text(getString(R.string.brand_description),16);about.setGravity(Gravity.START);options.addView(about);
         TextView limits=text(getString(R.string.brand_limits),14);limits.setGravity(Gravity.START);limits.setTextColor(getColor(R.color.pepouze_onsurfacevariant));options.addView(limits);
@@ -116,6 +123,9 @@ public final class MainActivity extends Activity {
             default: title=R.string.protection_inactive;description=R.string.brand_pause_detail;mascotId=R.drawable.pepouze_pause;break;
         }
         setIfChanged(status,title);setIfChanged(statusDetail,description);
+        setIfChanged(securityStatus,Rules.current().homeProtectionText(state.full()));
+        int exceptionVisibility=Rules.exceptionsPending()?View.VISIBLE:View.GONE;
+        if(exceptionStatus.getVisibility()!=exceptionVisibility)exceptionStatus.setVisibility(exceptionVisibility);
         if(!Integer.valueOf(mascotId).equals(mascot.getTag())){mascot.setImageResource(mascotId);mascot.setTag(mascotId);}
         setIfChanged(toggle,active||recovering?R.string.pause_protection:state==HomeUiState.INCIDENT?R.string.retry:R.string.enable_protection);
         long blocked=DnsVpn.diagnostics.blocked();
@@ -179,9 +189,9 @@ public final class MainActivity extends Activity {
             String raw=e.getText().toString();
             ExceptionInput.Result validation=ExceptionInput.validate(raw);
             if(validation!=ExceptionInput.Result.OK){e.setError(getString(validation==ExceptionInput.Result.TOO_LARGE?R.string.ui_domain_limit:R.string.ui_domain_invalid));e.requestFocus();return;}
-            Context app=getApplicationContext();app.getSharedPreferences("bp",0).edit().putString("exceptions",raw).apply();dialog.dismiss();
+            Context app=getApplicationContext();Object edit=Rules.saveExceptions(app,raw);dialog.dismiss();refreshSoon();
             new Thread(()->{boolean success;try{Rules.load(app);success=true;}catch(Exception ignored){success=false;}
-                final boolean applied=success;runOnUiThread(()->{if(resumed&&!isFinishing()&&!isDestroyed())Toast.makeText(this,applied?R.string.ui_exceptions_saved:R.string.ui_exceptions_pending,Toast.LENGTH_LONG).show();});},"bp-exceptions").start();
+                final boolean applied=success;runOnUiThread(()->{if(resumed&&!isFinishing()&&!isDestroyed()&&Rules.isCurrentExceptionEdit(edit))Toast.makeText(this,applied&&!Rules.exceptionsPending()?R.string.ui_exceptions_saved:R.string.ui_exceptions_pending,Toast.LENGTH_LONG).show();});},"bp-exceptions").start();
         });
     }
     private void appExceptions(){

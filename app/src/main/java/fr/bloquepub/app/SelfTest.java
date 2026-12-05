@@ -128,8 +128,15 @@ final class SelfTest {
         r.check("FILTER-EXCEPTION",()->{FilterIndex i=new FilterIndex(Collections.singleton("example.test"),Collections.singleton("safe.example.test"));require(i.blocked("ads.example.test")&&!i.blocked("sub.safe.example.test")&&!i.blocked("notexample.test"));return "Suffixes et exceptions";});
         r.check("DNS-PARSER",()->{byte[] q=query("example.com",1);require(Dns.question(q).name.equals("example.com")&&Dns.question(new byte[8])==null);byte[] a=answer(q);require(Dns.validResponse(q,a));a[0]^=1;require(!Dns.validResponse(q,a));return "Requête valide, invalide et ID incorrect";});
         for(int ch=0;ch<4;ch++){final int c=ch;r.check("POLICY-"+ch,()->{
-            NetworkDiagnostics s=new NetworkDiagnostics();int[] calls={0};Resolver resolver=new Resolver(q->{calls[0]++;return Dns.error(q,Dns.question(q),0);},()->0L);
-            for(int type:new int[]{1,28,65}){byte[] q=query("ads.example.test",type);require((DnsPolicy.resolve(q,n->true,resolver,s,c,()->0L)[3]&15)==3);require((DnsPolicy.resolve(q,n->false,resolver,s,c,()->0L)[3]&15)==0);}
+            RuleRuntime policy=new RuleRuntime();
+            NetworkDiagnostics s=new NetworkDiagnostics();int[] calls={0};Resolver resolver=new Resolver(q->{calls[0]++;return Dns.error(q,Dns.question(q),0);},()->0L,()->policy.current().generation());
+            for(int type:new int[]{1,28,65}){
+                byte[] q=query("ads.example.test",type);
+                policy.replaceBase(Collections.singleton("ads.example.test"),Collections.emptySet(),false,()->{});
+                require((DnsPolicy.resolveCurrent(q,policy::current,resolver,s,c,()->0L)[3]&15)==3);
+                policy.replaceBase(Collections.emptySet(),Collections.emptySet(),false,()->{});
+                require((DnsPolicy.resolveCurrent(q,policy::current,resolver,s,c,()->0L)[3]&15)==0);
+            }
             require(calls[0]==3&&s.snapshot().rows[c][0]==6&&s.snapshot().rows[c][1]==3);return "6 décisions simulées et compteurs locaux";});}
         for(int f:new int[]{4,6})r.check("UDP-IP"+f,()->{byte[] q=query("example.com",1),p=packet(f,q);Packet parsed=Packet.parse(p,p.length);require(parsed!=null&&parsed.ipv6==(f==6)&&Arrays.equals(q,parsed.query));byte[] a=parsed.response(answer(q));int h=f==4?20:40;require(Dns.u16(a,h)==53&&Dns.u16(a,h+2)==49152&&Dns.validResponse(q,Arrays.copyOfRange(a,h+8,a.length)));return "Paquet synthétique analysé et réponse générée (sans TUN)";});
         r.check("CACHE-TTL",()->{long[] t={0};DnsCache cache=new DnsCache(2,4096,()->t[0]);byte[] q=query("example.com",1);cache.put(q,answer(q));require(cache.size()==1&&cache.get(q)!=null);t[0]=31000;require(cache.get(q)==null);return "Insertion, lecture et expiration";});
@@ -174,9 +181,9 @@ final class SelfTest {
             return "Éviction LRU et plafond d’octets estimés";
         });
         r.check("POLICY-RECHECK",()->{
-            boolean[] blocked={false};NetworkDiagnostics stats=new NetworkDiagnostics();byte[] q=query("example.test",1);
-            Resolver resolver=new Resolver(w->{blocked[0]=true;return answer(w);},()->0L);
-            byte[] a=DnsPolicy.resolve(q,n->blocked[0],resolver,stats,0,()->0L);
+            RuleRuntime policy=new RuleRuntime();NetworkDiagnostics stats=new NetworkDiagnostics();byte[] q=query("example.test",1);
+            Resolver resolver=new Resolver(w->{policy.replaceBase(Collections.singleton("example.test"),Collections.emptySet(),false,()->{});return answer(w);},()->0L,()->policy.current().generation());
+            byte[] a=DnsPolicy.resolveCurrent(q,policy::current,resolver,stats,0,()->0L);
             require((a[3]&15)==3&&stats.snapshot().rows[0][1]==1);
             return "Relecture des règles après résolution simulée";
         });

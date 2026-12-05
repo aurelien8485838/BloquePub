@@ -164,6 +164,8 @@ jobs:
           fi
           python3 scripts/test-android-privacy.py
           python3 scripts/test-ui-policy.py
+          python3 scripts/test-qualify-security-feed.py
+          python3 scripts/test-sign-security-feed.py
           python3 scripts/check-branding.py
           mkdir -p app/build/reports/security
           if test ! -f gradle/verification-metadata.xml; then

@@ -19,6 +19,17 @@ public final class AuditExceptionInputTest {
         ok(!ExceptionInput.acceptsEdit(40000,0,1));
         ok(!ExceptionInput.acceptsEdit(40000,1,1));
         ok(!ExceptionInput.acceptsEdit(Integer.MAX_VALUE,0,Integer.MAX_VALUE));
+        ExceptionInput.Revision revision=new ExceptionInput.Revision();
+        ok(!revision.pending());
+        Object initial=revision.current();
+        Object first=revision.saved();
+        ok(revision.pending());ok(first!=initial);ok(revision.isCurrent(first));
+        Object second=revision.saved();
+        ok(second!=first);ok(!revision.isCurrent(first));
+        revision.published(first);ok(revision.pending());
+        revision.published(second);ok(!revision.pending());
+        Object third=revision.saved();revision.published(initial);ok(revision.pending());
+        revision.published(third);ok(!revision.pending());
         System.out.println("Audit exception input: "+n+" assertions OK");
     }
 }

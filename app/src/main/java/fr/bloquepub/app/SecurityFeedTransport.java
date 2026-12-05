@@ -18,6 +18,32 @@ final class SecurityFeedTransport {
         return receive(Net.open(endpoint.toExternalForm()), manifest, budget);
     }
 
+    /** Fetch untrusted envelope from a separately approved fixed HTTPS URL. */
+    static byte[] downloadManifest(String configuredEndpoint, String requestedEndpoint) throws IOException {
+        URL endpoint = authorized(configuredEndpoint, requestedEndpoint);
+        Net.Budget budget = new Net.Budget(10_000);
+        budget.check();
+        return receiveManifest(Net.open(endpoint.toExternalForm()), budget);
+    }
+
+    static byte[] receiveManifest(HttpsURLConnection connection, Net.Budget budget) throws IOException {
+        try {
+            budget.configure(connection, 5000, 7000);
+            connection.setInstanceFollowRedirects(false);
+            connection.setUseCaches(false);
+            connection.setRequestMethod("GET");
+            connection.setRequestProperty("Accept-Encoding", "identity");
+            connection.setRequestProperty("Cache-Control", "no-cache, no-store");
+            if (connection.getResponseCode() != 200) throw new IOException("Security manifest HTTP status rejected");
+            budget.check();
+            if (!Net.freshAge(connection.getHeaderField("Age"))) throw new IOException("Cached security manifest rejected");
+            byte[] envelope = Net.read(Net.body(connection, budget, SecurityManifestWire.MAX_BYTES), SecurityManifestWire.MAX_BYTES);
+            budget.check();
+            SecurityManifestWire.decode(envelope); // structural validation only; authenticate separately
+            return envelope;
+        } finally { connection.disconnect(); }
+    }
+
     static URL authorized(String configured, String requested) throws IOException {
         if (configured == null || !configured.equals(requested))
             throw new IOException("Unauthorized security endpoint");

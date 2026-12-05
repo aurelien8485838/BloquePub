@@ -8,7 +8,9 @@ final class SecurityAudit {
     static final class FilterSample {
         final FilterIndex index;
         final boolean loaded,downloaded;
-        FilterSample(FilterIndex index,boolean loaded,boolean downloaded){this.index=index;this.loaded=loaded;this.downloaded=downloaded;}
+        final SecurityRulePublication.Protection protection;
+        FilterSample(FilterIndex index,boolean loaded,boolean downloaded){this(index,loaded,downloaded,SecurityRulePublication.Protection.NOT_CONFIGURED);}
+        FilterSample(FilterIndex index,boolean loaded,boolean downloaded,SecurityRulePublication.Protection protection){this.index=index;this.loaded=loaded;this.downloaded=downloaded;this.protection=protection;}
     }
     private static <T> T read(Supplier<T> source){
         if(Thread.currentThread().isInterrupted())return null;
@@ -24,10 +26,10 @@ final class SecurityAudit {
         Long timestamp=read(updated),now=read(()->clock.getAsLong());
         FilterSample after=read(filters);
         boolean ready=f!=null&&f.loaded&&f.index!=null;
-        boolean comparable=ready&&after!=null&&after.index==f.index&&after.downloaded==f.downloaded;
+        boolean comparable=ready&&after!=null&&after.index==f.index&&after.downloaded==f.downloaded&&after.protection==f.protection;
         add(r,"SEC-FILTER-SOURCE",!ready?SelfTest.Status.SKIP:f.downloaded?SelfTest.Status.INFO:SelfTest.Status.WARN,
                 !ready?"Index non chargé":(f.downloaded?"Liste enregistrée et règles intégrées":"Règles intégrées seules; actualisation distante non attestée")+
-                "; blocages="+f.index.denyCount()+"; exceptions="+f.index.allowCount());
+                "; blocages="+f.index.denyCount()+"; exceptions="+f.index.allowCount()+"; cyberprotection DNS : "+f.protection.description());
         Long timestampAfter=read(updated);
         boolean stable=comparable&&timestamp!=null&&timestamp.equals(timestampAfter);
         // Metadata is an indication, not proof of the age or authenticity of the loaded file.

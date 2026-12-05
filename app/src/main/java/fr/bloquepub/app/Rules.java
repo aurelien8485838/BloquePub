@@ -6,19 +6,33 @@ import java.util.*;
 
 final class Rules {
     static final String URL="https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt";
-    static final class Snapshot {
-        final FilterIndex index;
-        final boolean loaded, downloaded;
-        Snapshot(Set<String>d,Set<String>a){this(new FilterIndex(d,a));}
-        Snapshot(FilterIndex index){this(index,false,false);}
-        Snapshot(FilterIndex index,boolean loaded,boolean downloaded){this.index=index;this.loaded=loaded;this.downloaded=downloaded;}
-        boolean blocked(String name){return index.blocked(name);}
+    // No production trust anchor or provider is configured. Historical filtering remains active.
+    private static final RuleRuntime runtime=new RuleRuntime();
+    static SecurityRulePublication.State current(){return runtime.current();}
+    private static final ExceptionInput.Revision exceptionRevision=new ExceptionInput.Revision();
+    static Object saveExceptions(Context c,String raw){
+        synchronized(exceptionRevision){
+            c.getSharedPreferences("bp",0).edit().putString("exceptions",raw).apply();
+            return exceptionRevision.saved();
+        }
     }
-    static volatile Snapshot snapshot=new Snapshot(Collections.emptySet(),Collections.emptySet());
-    private static Snapshot build(Context c,RuleParser.Parsed downloaded)throws IOException{
+    static boolean exceptionsPending(){return exceptionRevision.pending();}
+    static boolean isCurrentExceptionEdit(Object edit){return exceptionRevision.isCurrent(edit);}
+    private static final class Prepared {
+        final RuleParser.Parsed rules;
+        final Object revision;
+        Prepared(RuleParser.Parsed rules,Object revision){this.rules=rules;this.revision=revision;}
+    }
+    private static Prepared build(Context c,RuleParser.Parsed downloaded)throws IOException{
         RuleParser.Parsed builtIn=RuleParser.parseBoth(c.getAssets().open("domains.txt"));
-        String user=c.getSharedPreferences("bp",0).getString("exceptions","");
-        return new Snapshot((downloaded==null?builtIn:downloaded).mergeForIndex(builtIn,user),true,downloaded!=null);
+        final String user;final Object revision;
+        synchronized(exceptionRevision){
+            user=c.getSharedPreferences("bp",0).getString("exceptions","");
+            revision=exceptionRevision.current();
+        }
+        RuleParser.Parsed merged=downloaded==null?builtIn:downloaded;
+        merged.mergeRules(builtIn,user);
+        return new Prepared(merged,revision);
     }
     static synchronized void load(Context c)throws IOException{
         File f=new File(c.getFilesDir(),"rules.txt");AtomicFile store=new AtomicFile(f);
@@ -30,9 +44,9 @@ final class Rules {
                 c.getSharedPreferences("bp",0).edit().remove("filters").putString("filter_status","Filtres locaux utilisés : liste enregistrée indisponible").apply();
             }
         }
-        Snapshot next=build(c,downloaded);
-        RuleParser.checkInterrupted();
-        snapshot=next;
+        Prepared merged=build(c,downloaded);
+        runtime.replaceBase(merged.rules.deny,merged.rules.allow,downloaded!=null,()->{});
+        exceptionRevision.published(merged.revision);
     }
     private static final Object REFRESH_LOCK=new Object();
     static void refresh(Context c)throws IOException{synchronized(REFRESH_LOCK){
@@ -45,13 +59,14 @@ final class Rules {
             synchronized(Rules.class){
                 // Serialize parsing/build with load(), but never hold this lock during HTTPS.
                 RuleParser.Parsed parsed=staged.parse();
-                Snapshot next=build(c,parsed);
-                if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
-                AtomicFile file=new AtomicFile(new File(c.getFilesDir(),"rules.txt"));
-                FileOutputStream o=file.startWrite();
-                try{staged.copyTo(o);if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();file.finishWrite(o);}
-                catch(IOException|RuntimeException e){file.failWrite(o);throw e;}
-                snapshot=next;
+                Prepared merged=build(c,parsed);
+                runtime.replaceBase(merged.rules.deny,merged.rules.allow,true,()->{
+                    AtomicFile file=new AtomicFile(new File(c.getFilesDir(),"rules.txt"));
+                    FileOutputStream o=file.startWrite();
+                    try{staged.copyTo(o);if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();file.finishWrite(o);}
+                    catch(IOException|RuntimeException e){file.failWrite(o);throw e;}
+                });
+                exceptionRevision.published(merged.revision);
                 c.getSharedPreferences("bp",0).edit().putLong("filters",System.currentTimeMillis()).apply();
             }
         }

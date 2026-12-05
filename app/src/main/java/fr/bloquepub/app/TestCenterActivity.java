@@ -1,6 +1,5 @@
 package fr.bloquepub.app;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.*;
 import android.net.*;
@@ -13,7 +12,7 @@ import java.text.SimpleDateFormat;
 import java.util.*;
 
 /** User-triggered test center. No background collection, no automatic upload. */
-public final class TestCenterActivity extends Activity {
+public final class TestCenterActivity extends SecurityDiagnosticActivity {
     private static final int EXPORT=41, IMPORT=42;
     private static final AuditCampaign CAMPAIGN=new AuditCampaign();
     private static final ReportIo REPORT_IO=new ReportIo();
@@ -72,6 +71,10 @@ public final class TestCenterActivity extends Activity {
         ScrollView scroll=new ScrollView(this);LinearLayout l=BrandUi.content(scroll);setContentView(scroll);
         button(l,getString(R.string.ui_back),this::finish);
         BrandUi.heading(l,R.string.ui_test_center).setTextSize(24);text(l,"Tests internes, tests réseau facultatifs et recette sur téléphone. Aucun rapport envoyé automatiquement. Les tests internes ne prouvent pas le passage dans le tunnel VPN.",16);
+        BrandUi.heading(l,R.string.ui_device_security);
+        text(l,"Bilan du système et des permissions visibles, sur demande. Rapports distincts de la campagne automatique.",14);
+        button(l,getString(R.string.ui_device_security),()->{if(!resumed||operationBlocked())return;deviceSecurity();});
+        button(l,"Autotests cyberprotection DNS",()->{if(!resumed||operationBlocked()||endurance().isBusy())return;cyberSelfTest(CAMPAIGN,()->resumed&&!operationBlocked());});
         BrandUi.heading(l,R.string.ui_automatic_tests);
         network=new CheckBox(this);network.setSaveEnabled(false);network.setMinHeight(dp(48));network.setText(R.string.test_network_consent);l.addView(network);
         run=primary(l,getString(R.string.ui_run_tests),this::start);
@@ -179,7 +182,7 @@ public final class TestCenterActivity extends Activity {
             SelfTest.Report r=new SelfTest.Report();try{
             long t=SystemClock.elapsedRealtime(),cpu=Debug.threadCpuTimeNanos();long pss=Debug.getPss();
             phase(1,"Contrôles internes");
-            try{RuleParser.Parsed p=RuleParser.parseBoth(getAssets().open("domains.txt"));Rules.Snapshot live=Rules.snapshot;SelfTest.offline(r,p,live::blocked);}catch(Exception|LinkageError|AssertionError e){r.add("LOCAL-SUITE",SelfTest.Status.FAIL,e.getClass().getSimpleName());}
+            try{RuleParser.Parsed p=RuleParser.parseBoth(getAssets().open("domains.txt"));SecurityRulePublication.State live=Rules.current();SelfTest.offline(r,p,live::blocked);}catch(Exception|LinkageError|AssertionError e){r.add("LOCAL-SUITE",SelfTest.Status.FAIL,e.getClass().getSimpleName());}
             phase(2,"Moteur natif");
             for(int family:new int[]{4,6})for(boolean pipeline:new boolean[]{false,true})r.check("JNI-IP"+family+(pipeline?"-PIPELINE":"-MULTI"),()->{NativeSelfTest.family(family,pipeline);return (pipeline?16:8)+" échanges natifs synthétiques sur cet appareil";});
             phase(3,"Performances");SelfTest.benchmarks(r);
@@ -188,8 +191,8 @@ public final class TestCenterActivity extends Activity {
                 return new String[]{m.getMemoryStat("summary.total-pss"),m.getMemoryStat("summary.java-heap"),m.getMemoryStat("summary.native-heap")};
             });
             phase(5,"Sécurité locale");SecurityAudit.run(r,()->{
-                Rules.Snapshot rules=Rules.snapshot;
-                return new SecurityAudit.FilterSample(rules.index,rules.loaded,rules.downloaded);
+                SecurityRulePublication.State rules=Rules.current();
+                return new SecurityAudit.FilterSample(rules.index,rules.loaded,rules.downloaded,rules.protection);
             },()->{
                 android.content.SharedPreferences prefs=getSharedPreferences("bp",0);
                 return prefs.getLong("filters",0);
@@ -308,7 +311,7 @@ public final class TestCenterActivity extends Activity {
         }catch(RuntimeException e){pendingExport=null;updateReportButtons();Toast.makeText(this,"Export indisponible",Toast.LENGTH_LONG).show();}
     }
     private static String report(Context app,String automatic,String memoryReport,String manualReport,String observations,NetworkDiagnostics startStats,NetworkDiagnostics.Snapshot startSnapshot,long startAt,int startBattery){StringBuilder b=new StringBuilder("PEPOUZE TEST REPORT v2\n");SimpleDateFormat fmt=new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'",Locale.ROOT);fmt.setTimeZone(TimeZone.getTimeZone("UTC"));b.append("UTC: ").append(fmt.format(new Date())).append("\nVersion: ").append(BuildConfig.VERSION_NAME).append(" / ").append(BuildConfig.VERSION_CODE).append("\nAndroid API: ").append(Build.VERSION.SDK_INT).append("\nModèle: ").append(Build.MODEL).append("\nABI: ").append(Arrays.toString(Build.SUPPORTED_ABIS)).append("\nVPN actif: ").append(DnsVpn.active).append(" | reprise: ").append(DnsVpn.recovering).append(" | TCP: ").append(DnsVpn.tcpHealth.state()).append("\nRéseau vu par Pépouze (hors tunnel): ").append(connectivity(app)).append("\n");
-        Rules.Snapshot rules=Rules.snapshot;b.append("Index courant blocages/exceptions: ").append(rules.index.denyCount()).append(" / ").append(rules.index.allowCount()).append("\nIndex tableaux utiles octets: ").append(rules.index.payloadBytes()).append("\nDernière actualisation filtres (epoch ms): ").append(app.getSharedPreferences("bp",0).getLong("filters",0)).append("\n");
+        SecurityRulePublication.State rules=Rules.current();b.append("Cyberprotection DNS : ").append(rules.protectionText()).append("\n");b.append("Index courant blocages/exceptions: ").append(rules.index.denyCount()).append(" / ").append(rules.index.allowCount()).append("\nIndex tableaux utiles octets: ").append(rules.index.payloadBytes()).append("\nDernière actualisation filtres (epoch ms): ").append(app.getSharedPreferences("bp",0).getLong("filters",0)).append("\n");
         b.append("\n").append(automatic).append("\nCOMPTEURS RÉELS (passifs, cumulés depuis le dernier tunnel)\n");NetworkDiagnostics d=DnsVpn.diagnostics;NetworkDiagnostics.Snapshot end=d.snapshot();boolean same=d==startStats;
         b.append("Même instance de tunnel depuis le début de l’observation: ").append(same).append("\nDurée observation ms: ").append(SystemClock.elapsedRealtime()-startAt).append("\nBatterie début/fin (%): ").append(startBattery).append(" / ").append(battery(app)).append(" (non attribuable à Pépouze seul)\nPSS actuel Kio: ").append(Debug.getPss()).append("\n").append(memoryDetails()).append("\n").append(end.details()).append("\n");
         String[] channels={"UDP4","UDP6","TCP4","TCP6"};for(int i=0;i<4;i++){long[] x=end.rows[i];b.append(channels[i]).append(" total=").append(x[0]).append(" bloquées=").append(x[1]).append(" échecs=").append(x[2]).append(" moyenne_ms=").append(x[0]==0?"N/A":end.mean(i)).append(" max_ms=").append(x[4]).append(" rejets=").append(x[5]).append(" pertes=").append(x[6]);if(same)b.append(" delta_total=").append(AuditCampaign.delta(startSnapshot.rows[i][0],x[0])).append(" delta_blocages=").append(AuditCampaign.delta(startSnapshot.rows[i][1],x[1]));b.append('\n');}

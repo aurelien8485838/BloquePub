@@ -13,12 +13,34 @@ import java.util.function.LongSupplier;
 final class SecurityFeedCoordinator {
     interface Download { byte[] fetch(String endpoint, SecurityFeedManifest manifest) throws IOException; }
     private final String source, endpoint;
+    private final Trust trust;
     private final PublicKey key;
     private final SecurityFeedStore store;
     private final Path operationLock;
     private final LongSupplier clock;
     private final Download download;
     private final Set<String> base, exceptions;
+
+    /** Local trust configuration, not metadata supplied by the feed. */
+    static final class Trust {
+        final String source, endpoint;
+        private final java.math.BigInteger modulus, exponent;
+        Trust(String source, String endpoint, PublicKey key) throws IOException {
+            SecurityFeedTransport.authorized(endpoint, endpoint);
+            if (source == null || !source.matches("[a-z0-9][a-z0-9-]{0,63}") ||
+                    !(key instanceof java.security.interfaces.RSAPublicKey))
+                throw new IOException("Invalid security trust configuration");
+            java.security.interfaces.RSAPublicKey rsa = (java.security.interfaces.RSAPublicKey) key;
+            this.modulus = rsa.getModulus(); this.exponent = rsa.getPublicExponent();
+            if (modulus.bitLength() < 2048 || modulus.bitLength() > 4096 || exponent.signum() <= 0)
+                throw new IOException("Invalid security trust key");
+            this.source = source; this.endpoint = endpoint;
+        }
+        boolean matches(Trust other) {
+            return other != null && source.equals(other.source) && endpoint.equals(other.endpoint)
+                    && modulus.equals(other.modulus) && exponent.equals(other.exponent);
+        }
+    }
 
     SecurityFeedCoordinator(Path directory, String source, String endpoint, PublicKey key,
                             Set<String> base, Set<String> exceptions, LongSupplier clock) throws IOException {
@@ -29,7 +51,7 @@ final class SecurityFeedCoordinator {
     // Test seam; only the constructor above is intended for future production wiring.
     SecurityFeedCoordinator(Path directory, String source, String endpoint, PublicKey key,
                             Set<String> base, Set<String> exceptions, LongSupplier clock, Download download) throws IOException {
-        SecurityFeedTransport.authorized(endpoint, endpoint);
+        this.trust = new Trust(source, endpoint, key);
         this.source = source; this.endpoint = endpoint; this.key = key;
         this.clock = Objects.requireNonNull(clock); this.download = Objects.requireNonNull(download);
         this.base = Collections.unmodifiableSet(new HashSet<>(base));
@@ -43,7 +65,7 @@ final class SecurityFeedCoordinator {
                              byte[] digest, byte[] signature) throws IOException {
         RuleParser.checkInterrupted();
         try (FileChannel channel = openOperationLock(); FileLock lock = SecurityFeedStore.acquire(channel)) {
-            updateLocked(declaredSource, sequence, expires, length, digest, signature);
+            updateLocked(declaredSource, sequence, expires, length, digest, signature, null);
         }
     }
 
@@ -52,12 +74,17 @@ final class SecurityFeedCoordinator {
     }
 
     private void updateLocked(String declaredSource, long sequence, long expires, int length,
-                              byte[] digest, byte[] signature) throws IOException {
+                              byte[] digest, byte[] signature, SecurityRulePublication.Inputs inputs) throws IOException {
         RuleParser.checkInterrupted();
         byte[] hash = digest == null ? null : digest.clone();
         byte[] sig = signature == null ? null : signature.clone();
-        SecurityFeedManifest m = SecurityFeedManifest.verify(source, key, store.floor(), clock.getAsLong(),
+        long now = clock.getAsLong();
+        SecurityFeedManifest.requireFresh(expires, now);
+        SecurityFeedManifest m = SecurityFeedManifest.verify(source, key, store.floor(), now,
                 declaredSource, sequence, expires, length, hash, sig);
+        // Authentication and rollback-floor parsing can take time; recheck before opening the connection.
+        SecurityFeedManifest.requireFresh(m.expires(),clock.getAsLong());
+        RuleParser.checkInterrupted();
         byte[] body = download.fetch(endpoint, m);
         if (body == null || body.length != length) throw new IOException("Invalid security download length");
         body = body.clone();
@@ -65,10 +92,24 @@ final class SecurityFeedCoordinator {
             if (!MessageDigest.isEqual(m.digest(), MessageDigest.getInstance("SHA-256").digest(body)))
                 throw new IOException("Invalid security download digest");
         } catch (NoSuchAlgorithmException e) { throw new IOException(e); }
-        // Preflight merged capacity before committing. Store independently revalidates signature and body.
-        SecurityDomainFeed.candidate(base, exceptions, SecurityDomainFeed.read(new ByteArrayInputStream(body)));
+        // Preflight exact union capacity without building a disposable packed index.
+        // Store independently revalidates signature and body.
+        SecurityDomainFeed.validateCapacity(inputs == null ? base : inputs.deny, inputs == null ? exceptions : inputs.allow, SecurityDomainFeed.read(new ByteArrayInputStream(body)));
         RuleParser.checkInterrupted();
         store.commit(clock.getAsLong(), sequence, expires, hash, sig, body);
+    }
+
+    /** Update and publish against the installed baseline under one operation lock. */
+    synchronized void updateCurrent(SecurityRulePublication gate, SecurityRulePublication.Inputs inputs,
+                                    String declaredSource,long sequence,long expires,int length,
+                                    byte[] digest,byte[] signature)throws IOException {
+        gate.requireTrust(trust);
+        RuleParser.checkInterrupted();
+        try(FileChannel channel=openOperationLock();FileLock lock=SecurityFeedStore.acquire(channel)) {
+            gate.requireInstalled(inputs);
+            updateLocked(declaredSource,sequence,expires,length,digest,signature,inputs);
+            gate.publish(inputs,recoverCandidate(inputs),clock);
+        }
     }
 
     /** A candidate and its provenance come from the same authenticated record. */
@@ -76,8 +117,9 @@ final class SecurityFeedCoordinator {
         final FilterIndex index;
         final SecurityFeedManifest manifest;
         final SecurityRulePublication.Inputs inputs;
-        private Candidate(FilterIndex index, SecurityFeedManifest manifest, SecurityRulePublication.Inputs inputs) {
-            this.index = index; this.manifest = manifest; this.inputs = inputs;
+        final Trust trust;
+        private Candidate(FilterIndex index, SecurityFeedManifest manifest, SecurityRulePublication.Inputs inputs, Trust trust) {
+            this.index = index; this.manifest = manifest; this.inputs = inputs; this.trust = trust;
         }
     }
 
@@ -94,10 +136,11 @@ final class SecurityFeedCoordinator {
         RuleParser.checkInterrupted();
         long currentSequence = store.floor();
         long now = clock.getAsLong();
-        if (now < 0 || snapshot.manifest.expires() <= now || currentSequence != snapshot.manifest.sequence())
+        SecurityFeedManifest.requireFresh(snapshot.manifest.expires(),now);
+        if (currentSequence != snapshot.manifest.sequence())
             throw new IOException("Security candidate expired or superseded");
         RuleParser.checkInterrupted();
-        return new Candidate(result, snapshot.manifest, inputs);
+        return new Candidate(result, snapshot.manifest, inputs, trust);
     }
 
     /** Publication contract for cooperating coordinators. Callback must be short, atomic,
@@ -111,8 +154,7 @@ final class SecurityFeedCoordinator {
             Candidate candidate = recoverCandidate();
             RuleParser.checkInterrupted();
             long now = clock.getAsLong();
-            if (now < 0 || candidate.manifest.expires() <= now)
-                throw new IOException("Security candidate expired before publication");
+            SecurityFeedManifest.requireFresh(candidate.manifest.expires(),now);
             publisher.publish(candidate);
         }
     }
@@ -121,10 +163,38 @@ final class SecurityFeedCoordinator {
      * not the possibly stale sets captured when this coordinator was created. */
     synchronized void publishCurrent(SecurityRulePublication gate, SecurityRulePublication.Inputs inputs) throws IOException {
         Objects.requireNonNull(gate); Objects.requireNonNull(inputs);
+        gate.requireTrust(trust);
         RuleParser.checkInterrupted();
         try (FileChannel channel = openOperationLock(); FileLock lock = SecurityFeedStore.acquire(channel)) {
             Candidate candidate = recoverCandidate(inputs);
-            gate.publish(inputs, candidate, clock.getAsLong());
+            gate.publish(inputs, candidate, clock);
+        }
+    }
+
+    /** Replace a baseline and its protection together, under the operation lock. */
+    synchronized void installProtectedBase(SecurityRulePublication gate, SecurityRulePublication.Inputs inputs) throws IOException {
+        Objects.requireNonNull(gate); Objects.requireNonNull(inputs);
+        gate.requireTrust(trust);
+        RuleParser.checkInterrupted();
+        try (FileChannel channel = openOperationLock(); FileLock lock = SecurityFeedStore.acquire(channel)) {
+            Candidate candidate = recoverCandidate(inputs);
+            gate.installProtectedBase(inputs, candidate, clock);
+        }
+    }
+
+    /** Runtime baseline replacement: prepare under the security operation lock, then persist the
+     * ordinary filters, then recheck freshness and publish. The persistence callback is invoked
+     * at most once. Failure after persistence is reported, not silently published or retried. */
+    synchronized void installProtectedBase(SecurityRulePublication gate, SecurityRulePublication.Inputs inputs,
+                                           RuleRuntime.Persist persist) throws IOException {
+        Objects.requireNonNull(gate);Objects.requireNonNull(inputs);Objects.requireNonNull(persist);
+        gate.requireTrust(trust);RuleParser.checkInterrupted();
+        try (FileChannel channel=openOperationLock();FileLock lock=SecurityFeedStore.acquire(channel)) {
+            Candidate candidate=recoverCandidate(inputs);
+            gate.validateProtectedBase(inputs,candidate,clock);
+            RuleParser.checkInterrupted();
+            persist.commit();
+            gate.installProtectedBase(inputs,candidate,clock);
         }
     }
 

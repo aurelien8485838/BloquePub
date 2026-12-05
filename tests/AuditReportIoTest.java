@@ -22,6 +22,16 @@ public final class AuditReportIoTest {
         ok(io.exportBytes(binary,()->target,v->{binaryOk.set(v);written.countDown();}));ok(written.await(5,TimeUnit.SECONDS));ok(binaryOk.get());ok(java.util.Arrays.equals(binary,target.toByteArray()));
         try{io.exportBytes(new byte[AuditExport.MAX_BYTES+1],()->target,v->{});throw new AssertionError();}catch(IllegalArgumentException expected){ok(!io.busy());}
         Path dir=Files.createTempDirectory("bp-report-test");try{File base=dir.resolve("report.txt").toFile();ReportIo.requireAbsent(base);ok(true);for(String suffix:new String[]{"", ".bak", ".new"}){Path p=Path.of(base.getPath()+suffix);Files.writeString(p,"test");try{ReportIo.requireAbsent(base);throw new AssertionError();}catch(IOException expected){ok(true);}Files.delete(p);ReportIo.requireAbsent(base);ok(true);}}finally{Files.delete(dir);}
+        AppPermissionCheck.Summary permissionSummary=new AppPermissionCheck.Summary();
+        permissionSummary.add(AppPermissionCheck.inspect(new String[]{"android.permission.CAMERA","private.permission.SECRET"},new int[]{2,2},2));
+        permissionSummary.add(AppPermissionCheck.unknown());
+        String permissionReport=permissionSummary.report(true);
+        ByteArrayOutputStream permissionFile=new ByteArrayOutputStream();CountDownLatch permissionWritten=new CountDownLatch(1);AtomicBoolean permissionOk=new AtomicBoolean();
+        ok(io.export(permissionReport,()->permissionFile,v->{permissionOk.set(v);permissionWritten.countDown();}));
+        ok(permissionWritten.await(5,TimeUnit.SECONDS));ok(permissionOk.get());
+        String actual=permissionFile.toString(java.nio.charset.StandardCharsets.UTF_8);
+        ok(actual.equals(permissionReport));ok(actual.contains("Collecte partielle"));
+        ok(!actual.contains("SECRET")&&!actual.contains("android.permission")&&!actual.contains("Caméra"));
         System.out.println("Audit report IO: "+checks+" assertions OK");
     }
 }

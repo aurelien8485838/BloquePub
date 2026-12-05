@@ -131,6 +131,53 @@ class PrivacyPolicy(unittest.TestCase):
         main=(JAVA/'MainActivity.java').read_text()
         self.assertIn('PrivacyUi.privateInput(e)',main)
         self.assertIn('PrivacyUi.copySensitive(this',main)
+    def test_visible_permissions_scope(self):
+        main=(JAVA/'SecurityDiagnosticActivity.java').read_text()
+        code=main.split('private void visiblePermissions()',1)[1].split('protected final void deviceSecurity()',1)[0]
+        for marker in ('Intent.CATEGORY_LAUNCHER', 'queryIntentActivities(launcher,0)',
+                       'PackageManager.GET_PERMISSIONS', 'REQUESTED_PERMISSION_GRANTED',
+                       'rows.size()>=500', 'request!=permissionsRequest', 'isDestroyed()',
+                       'entries[0]=message', 'ACTION_APPLICATION_DETAILS_SETTINGS'):
+            self.assertIn(marker,code)
+        for forbidden in ('getInstalledApplications', 'getInstalledPackages', 'getSharedPreferences',
+                          'Log.', 'openConnection', 'FileOutputStream'):
+            self.assertNotIn(forbidden,code)
+        self.assertIn('permissionsRequest++;',main.split('void onPause()',1)[1].split('}',1)[0])
+
+    def test_permission_report_explicit_aggregate_export(self):
+        main=(JAVA/'SecurityDiagnosticActivity.java').read_text()
+        inventory=main.split('private void visiblePermissions()',1)[1].split('private void exportSecurityReport(',1)[0]
+        chooser=main.split('private void exportSecurityReport(',1)[1].split('private void receiveSecurityExport(',1)[0]
+        receiver=main.split('private void receiveSecurityExport(',1)[1].split('protected final void deviceSecurity()',1)[0]
+        self.assertIn('final String aggregate=summary.report(partial);',inventory)
+        self.assertIn('setMessage(aggregate)',inventory)
+        self.assertIn('exportSecurityReport(aggregate,"Pepouze-permissions.txt")',inventory)
+        self.assertEqual(main.count('exportSecurityReport('),4)
+        self.assertIn('exportSecurityReport(result,"Pepouze-autotests-cyber.txt")',main)
+        self.assertIn('Le fournisseur de fichiers choisi peut le conserver ou le synchroniser.',chooser)
+        self.assertLess(chooser.index('setPositiveButton("Choisir la destination"'),chooser.index('Intent.ACTION_CREATE_DOCUMENT'))
+        self.assertIn('setType("text/plain")',chooser)
+        self.assertIn('String report=pendingSecurityReport;pendingSecurityReport=null;',receiver)
+        self.assertLess(receiver.index('if(code!=RESULT_OK)return;'),receiver.index('SECURITY_REPORT_IO.export('))
+        self.assertLess(receiver.index('!"content".equals(destination.getScheme())'),receiver.index('SECURITY_REPORT_IO.export('))
+        self.assertIn('()->app.getContentResolver().openOutputStream(destination,"wt")',receiver)
+        for forbidden in ('packages[','rows.','getSharedPreferences','takePersistableUriPermission','Log.', 'FileOutputStream'):
+            self.assertNotIn(forbidden,chooser+receiver)
+        self.assertNotIn('onSaveInstanceState(',main)
+        for host in ('MainActivity','TestCenterActivity'):
+            self.assertNotIn('pendingSecurityReport',(JAVA/(host+'.java')).read_text())
+
+    def test_device_security_observations_only(self):
+        main=(JAVA/'SecurityDiagnosticActivity.java').read_text()
+        code=main.split('protected final void deviceSecurity()',1)[1].split('@Override protected void onResume()',1)[0]
+        for marker in ('getStorageEncryptionStatus()', 'getActiveAdmins()',
+                       'return active!=null&&!active.isEmpty();', 'DeviceSecurityCheck.observe(',
+                       'DeviceSecurityCheck.report(', 'setMessage(report)', 'exportSecurityReport(report,"Pepouze-securite-android.txt")'):
+            self.assertIn(marker,code)
+        for forbidden in ('getPackageName()', 'flattenToString(', 'getSharedPreferences',
+                          'Log.', 'openConnection', 'removeActiveAdmin(', 'setStorageEncryption('):
+            self.assertNotIn(forbidden,code)
+
     def test_provider_read_only_source_contract(self):
         s=(JAVA/'ApkProvider.java').read_text()
         self.assertIn('!URI.equals(u)||!"r".equals(mode)',s)
@@ -198,6 +245,20 @@ class PrivacyPolicy(unittest.TestCase):
         loop=s.split('private void loop(',1)[1].split('private byte[] resolveDns(',1)[0]
         self.assertNotIn('getSharedPreferences',loop)
         self.assertIn('MAIN.post(()->tunnelFailed(token,',loop)
+
+    def test_security_rules_production_guard_and_shared_generation(self):
+        rules=(JAVA/'Rules.java').read_text()
+        vpn=(JAVA/'DnsVpn.java').read_text()
+        audit=(JAVA/'TestCenterActivity.java').read_text()
+        self.assertIn('private static final RuleRuntime runtime=new RuleRuntime();',rules)
+        self.assertEqual(rules.count('new RuleRuntime('),1)
+        self.assertEqual(rules.count('runtime.replaceBase('),2)
+        self.assertIn('return runtime.current();',rules)
+        self.assertIn('()->Rules.current().generation()',vpn)
+        self.assertIn('DnsPolicy.resolveCurrent(query,Rules::current',vpn)
+        self.assertNotIn('Rules.snapshot',vpn+audit)
+        self.assertIn('rules.protectionText()',audit)
+        self.assertIn('policy::current',(JAVA/'SelfTest.java').read_text())
 
     def test_dns_outage_does_not_close_tun(self):
         s=(JAVA/'DnsVpn.java').read_text()

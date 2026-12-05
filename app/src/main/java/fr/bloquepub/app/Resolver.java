@@ -1,27 +1,42 @@
 package fr.bloquepub.app;
 import java.io.*;
 import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 
-/** Network-scoped cache and bounded outage circuit. No network I/O under lock. */
+/** Network- and rule-generation-scoped cache and bounded outage circuit. No network I/O under lock. */
 public final class Resolver {
     public interface Upstream {byte[] resolve(byte[] query)throws IOException;}
+    static final class RulesChangedException extends IOException {
+        RulesChangedException(){super("Règles DNS modifiées");}
+    }
     private final DnsCache cache;
     private volatile NetworkDiagnostics diagnostics;
     public synchronized void diagnostics(NetworkDiagnostics d){diagnostics=d;cache.reportOccupancy(d);}
     private final Upstream upstream;
     private final LongSupplier clock;
     private long epoch, firstFailure=-1, retryAt;
+    private final Supplier<Object> rulesGeneration;
+    private Object cachedGeneration;
     private int failures;
     private boolean probe;
-    public Resolver(Upstream upstream,LongSupplier clock){this.upstream=upstream;this.clock=clock;cache=new DnsCache(256,512*1024,clock);}
+    public Resolver(Upstream upstream,LongSupplier clock){this(upstream,clock,()->null);}
+    Resolver(Upstream upstream,LongSupplier clock,Supplier<Object> rulesGeneration){this.upstream=upstream;this.clock=clock;this.rulesGeneration=java.util.Objects.requireNonNull(rulesGeneration);cache=new DnsCache(256,512*1024,clock);}
+    // Under resolver monitor. A policy change invalidates answers, not network health.
+    private Object syncRules(){Object current=rulesGeneration.get();if(current!=cachedGeneration){cachedGeneration=current;cache.clear();cache.reportOccupancy(diagnostics);}return current;}
+    private void requireCurrentRules(Object expected)throws RulesChangedException {
+        if(expected!=syncRules())throw new RulesChangedException();
+    }
     private void reset(){failures=0;firstFailure=-1;retryAt=0;probe=false;}
     public synchronized void networkChanged(){epoch++;cache.clear();cache.reportOccupancy(diagnostics);reset();}
     public synchronized boolean isHealthy(){return failures==0;}
     public synchronized boolean prolongedOutage(){return failures>=3&&firstFailure>=0&&clock.getAsLong()-firstFailure>=30000;}
-    public byte[] resolve(byte[] q)throws IOException{
+    public byte[] resolve(byte[] q)throws IOException{return resolve(q,null,false);}
+    /** Bind the network/cache operation to the exact snapshot used for the initial policy decision. */
+    byte[] resolve(byte[] q,Object expectedGeneration)throws IOException{return resolve(q,expectedGeneration,true);}
+    private byte[] resolve(byte[] q,Object expectedGeneration,boolean bound)throws IOException{
         if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
-        long current; boolean probing;
-        synchronized(this){current=epoch;byte[] hit=cache.get(q,diagnostics);if(hit!=null)return hit;
+        long current; Object policy; boolean probing;
+        synchronized(this){current=epoch;policy=syncRules();if(bound&&policy!=expectedGeneration)throw new RulesChangedException();byte[] hit=cache.get(q,diagnostics);requireCurrentRules(policy);if(hit!=null)return hit;
             probing=failures>=3;
             if(probing&&(probe||clock.getAsLong()<retryAt))throw new IOException("Résolveurs temporairement indisponibles");
             if(probing)probe=true;
@@ -30,6 +45,6 @@ public final class Resolver {
         try{r=upstream.resolve(q);if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();if(!Dns.validResponse(q,r))throw new IOException("Réponse DNS invalide");valid=true;}
         catch(IOException | RuntimeException e){synchronized(this){if(current==epoch){if(probing)probe=false;if(!Thread.currentThread().isInterrupted()){long now=clock.getAsLong();if(failures==0)firstFailure=now;failures=Math.min(100,failures+1);if(failures>=3)retryAt=now+5000;}}}throw new IOException("Échec de résolution",e);}
         finally{if(observed!=null)observed.upstream(valid,Math.max(0,clock.getAsLong()-started));}
-        synchronized(this){if(current!=epoch)throw new IOException("Réseau modifié");if(Thread.currentThread().isInterrupted()){if(probing)probe=false;throw new InterruptedIOException();}reset();cache.put(q,r);cache.reportOccupancy(diagnostics);}return r;
+        synchronized(this){if(current!=epoch)throw new IOException("Réseau modifié");if(Thread.currentThread().isInterrupted()){if(probing)probe=false;throw new InterruptedIOException();}reset();requireCurrentRules(policy);cache.put(q,r);cache.reportOccupancy(diagnostics);requireCurrentRules(policy);}return r;
     }
 }

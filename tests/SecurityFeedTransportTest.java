@@ -17,11 +17,11 @@ public final class SecurityFeedTransportTest {
     }
     static final class Fake extends HttpsURLConnection {
         int status = 200, opens, closes, disconnects;
-        String length, encoding;
+        String length, encoding, age;
         byte[] body;
         Fake(byte[] body) throws Exception { super(new URL("https://feed.example/list")); this.body=body; }
         public int getResponseCode(){return status;}
-        public String getHeaderField(String name){return "Content-Length".equals(name)?length:"Content-Encoding".equals(name)?encoding:null;}
+        public String getHeaderField(String name){return "Content-Length".equals(name)?length:"Content-Encoding".equals(name)?encoding:"Age".equals(name)?age:null;}
         public InputStream getInputStream(){opens++;return new ByteArrayInputStream(body){public void close(){closes++;}};}
         public void disconnect(){disconnects++;} public void connect(){} public boolean usingProxy(){return false;}
         public String getCipherSuite(){return "test";} public Certificate[] getLocalCertificates(){return null;} public Certificate[] getServerCertificates(){return null;}
@@ -53,6 +53,22 @@ public final class SecurityFeedTransportTest {
         Fake expired=new Fake(body);java.util.concurrent.atomic.AtomicLong clock=new java.util.concurrent.atomic.AtomicLong();Net.Budget budget=new Net.Budget(1,clock::get);clock.set(1_000_000);
         reject(()->SecurityFeedTransport.receive(expired,manifest,budget));ok(expired.opens==0&&expired.disconnects==1);
         Fake interrupted=new Fake(body);Thread.currentThread().interrupt();try{reject(()->SecurityFeedTransport.receive(interrupted,manifest,new Net.Budget(1000)));}finally{Thread.interrupted();}ok(interrupted.disconnects==1);
+        byte[] wire=SecurityManifestWire.encode("synthetic",2,200,body.length,hash,new byte[256]);
+        Fake manifestOk=new Fake(wire);manifestOk.length=Integer.toString(wire.length);
+        ok(Arrays.equals(wire,SecurityFeedTransport.receiveManifest(manifestOk,new Net.Budget(1000))));
+        ok(manifestOk.closes==1&&manifestOk.disconnects==1&&!manifestOk.getInstanceFollowRedirects()&&!manifestOk.getUseCaches());
+        Fake chunked=new Fake(wire);ok(Arrays.equals(wire,SecurityFeedTransport.receiveManifest(chunked,new Net.Budget(1000))));
+        for(String age:new String[]{"1","invalid","-1"}){
+            Fake f=new Fake(wire);f.age=age;reject(()->SecurityFeedTransport.receiveManifest(f,new Net.Budget(1000)));ok(f.opens==0&&f.disconnects==1);
+        }
+        Fake old=new Fake(wire);old.status=302;reject(()->SecurityFeedTransport.receiveManifest(old,new Net.Budget(1000)));ok(old.opens==0&&old.disconnects==1);
+        Fake compressed=new Fake(wire);compressed.encoding="gzip";reject(()->SecurityFeedTransport.receiveManifest(compressed,new Net.Budget(1000)));ok(compressed.opens==0&&compressed.disconnects==1);
+        Fake large=new Fake(wire);large.length="2049";reject(()->SecurityFeedTransport.receiveManifest(large,new Net.Budget(1000)));ok(large.opens==0&&large.disconnects==1);
+        for(byte[] invalid:new byte[][]{new byte[0],new byte[2049],Arrays.copyOf(wire,wire.length-1)}){
+            Fake f=new Fake(invalid);reject(()->SecurityFeedTransport.receiveManifest(f,new Net.Budget(1000)));ok(f.closes==1&&f.disconnects==1);
+        }
+        Fake truncated=new Fake(wire);truncated.length=Integer.toString(wire.length+1);reject(()->SecurityFeedTransport.receiveManifest(truncated,new Net.Budget(1000)));ok(truncated.closes==1&&truncated.disconnects==1);
+        Fake cancelled=new Fake(wire);Thread.currentThread().interrupt();try{reject(()->SecurityFeedTransport.receiveManifest(cancelled,new Net.Budget(1000)));}finally{Thread.interrupted();}ok(cancelled.opens==0&&cancelled.disconnects==1);
         System.out.println("SecurityFeedTransport: "+checks+" assertions OK");
     }
 }

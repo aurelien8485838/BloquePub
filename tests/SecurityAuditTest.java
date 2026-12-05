@@ -8,6 +8,7 @@ public final class SecurityAuditTest {
         SelfTest.Report r=new SelfTest.Report();
         SecurityAudit.run(r,()->f,()->100L,()->200L,()->0,()->false,()->false);
         check(r.pass==3&&r.info==3&&r.fail==0&&r.text().contains("âge ms=100"));
+        check(r.text().contains("Non configurée : aucune source approuvée"));
         r=new SelfTest.Report();SecurityAudit.run(r,()->f,()->201L,()->200L,()->2,()->true,()->true);
         check(r.skip==1&&r.warn==1&&r.fail==2);
         r=new SelfTest.Report();SecurityAudit.run(r,()->new SecurityAudit.FilterSample(index,true,false),()->100L,()->200L,()->0,()->false,()->false);
@@ -23,6 +24,12 @@ public final class SecurityAuditTest {
         check(r.skip==1&&r.pass==3);
         calls[0]=0;r=new SelfTest.Report();SecurityAudit.run(r,()->f,()->100L+calls[0]++,()->200L,()->0,()->false,()->false);check(r.skip==1);
         r=new SelfTest.Report();SecurityAudit.run(r,()->new SecurityAudit.FilterSample(index,false,false),()->100L,()->200L,()->0,()->false,()->false);check(r.skip==3);
+
+        calls[0]=0;r=new SelfTest.Report();
+        SecurityAudit.run(r,()->calls[0]++==0?f:new SecurityAudit.FilterSample(index,true,true,SecurityRulePublication.Protection.EXPIRED),()->100L,()->200L,()->0,()->false,()->false);
+        check(r.skip==1); // A change in protection status makes the age observation non-comparable.
+        r=new SelfTest.Report();SecurityAudit.run(r,()->new SecurityAudit.FilterSample(index,true,true,SecurityRulePublication.Protection.EXPIRED),()->100L,()->200L,()->0,()->false,()->false);
+        check(r.text().contains("liste expirée"));
 
         java.lang.reflect.Field deny=FilterIndex.class.getDeclaredField("deny");deny.setAccessible(true);Object packed=deny.get(index);java.lang.reflect.Field offsets=packed.getClass().getDeclaredField("offsets");offsets.setAccessible(true);((int[])offsets.get(packed))[1]=-1;
         check(!index.auditSample());

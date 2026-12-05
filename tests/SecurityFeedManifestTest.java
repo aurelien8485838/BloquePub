@@ -27,6 +27,13 @@ public final class SecurityFeedManifestTest {
         reject(()->SecurityFeedManifest.canonical("synthetic",2,200,SecurityDomainFeed.MAX_BYTES+1,hash));
         reject(()->SecurityFeedManifest.canonical("synthetic",0,200,12,hash));
         hash[0]=0;ok(m.digest()[0]==42);
+        long limit=SecurityFeedManifest.MAX_REMAINING_MS;
+        SecurityFeedManifest.requireFresh(100+limit,100);ok(true);
+        SecurityFeedManifest.requireFresh(Long.MAX_VALUE,Long.MAX_VALUE-1);ok(true);
+        reject(()->SecurityFeedManifest.requireFresh(101+limit,100));
+        reject(()->SecurityFeedManifest.requireFresh(Long.MAX_VALUE,0));
+        reject(()->SecurityFeedManifest.requireFresh(100,100));
+        reject(()->SecurityFeedManifest.requireFresh(100,-1));
         System.out.println("SecurityFeedManifest: "+checks+" assertions OK");
     }
 }

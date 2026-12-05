@@ -23,6 +23,12 @@ public final class SecurityFeedCoordinatorTest {
             SecurityFeedCoordinator.Download dl=(url,m)->{calls.incrementAndGet(); if(!url.equals("https://feed.example/list"))throw new AssertionError(); return body.get();};
             SecurityFeedCoordinator c=new SecurityFeedCoordinator(dir,"synthetic","https://feed.example/list",k.getPublic(),Set.of("ads.example"),Set.of("allow.example"),now::get,dl);
             reject(c::recover);
+            long far=101+SecurityFeedManifest.MAX_REMAINING_MS;
+            byte[] farSig=SecurityFeedStoreTest.sign(k,1,far,a);
+            reject(()->c.update("synthetic",1,far,a.length,ha,farSig));ok(calls.get()==0);
+            AtomicInteger preflightTicks=new AtomicInteger();
+            SecurityFeedCoordinator expiredBeforeDownload=new SecurityFeedCoordinator(dir,"synthetic","https://feed.example/list",k.getPublic(),Set.of(),Set.of(),()->preflightTicks.getAndIncrement()==0?100:200,dl);
+            reject(()->expiredBeforeDownload.update("synthetic",1,200,a.length,ha,sa));ok(calls.get()==0);
             reject(()->c.update("other",1,200,a.length,ha,sa)); ok(calls.get()==0);
             c.update("synthetic",1,200,a.length,ha,sa); ok(c.recover().blocked("first.example")); ok(c.recover().blocked("ads.example")); ok(!c.recover().blocked("allow.example"));
             reject(()->c.update("synthetic",1,200,a.length,ha,sa)); ok(calls.get()==1);

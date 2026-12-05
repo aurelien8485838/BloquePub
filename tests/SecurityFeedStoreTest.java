@@ -24,6 +24,17 @@ public final class SecurityFeedStoreTest {
             byte[] a="first.example\n".getBytes(StandardCharsets.US_ASCII), b="second.example\n".getBytes(StandardCharsets.US_ASCII);
             byte[] sa=sign(k,1,200,a), sb=sign(k,2,300,b);
             ok(store.floor()==0); reject(()->store.load(100));
+            long far=101+SecurityFeedManifest.MAX_REMAINING_MS;
+            reject(()->store.commit(100,1,far,hash(a),sign(k,1,far,a),a));ok(store.floor()==0);
+            // A valid record at the admission boundary retains its rollback floor even
+            // if a later clock observation makes its remaining validity inadmissible.
+            Path boundaryDir=Files.createDirectory(dir.resolve("boundary"));
+            SecurityFeedStore boundary=new SecurityFeedStore(boundaryDir,"synthetic",k.getPublic());
+            long edge=100+SecurityFeedManifest.MAX_REMAINING_MS;
+            boundary.commit(100,1,edge,hash(a),sign(k,1,edge,a),a);
+            ok(boundary.load(100).contains("first.example"));
+            reject(()->boundary.load(99));ok(boundary.floor()==1);
+            reject(()->boundary.load(edge));ok(boundary.floor()==1);
             store.commit(100,1,200,hash(a),sa,a); ok(store.floor()==1); ok(store.load(100).contains("first.example"));
             SecurityFeedStore reopened=new SecurityFeedStore(dir,"synthetic",k.getPublic());
             ok(reopened.floor()==1); reject(()->reopened.load(200)); ok(reopened.floor()==1);
