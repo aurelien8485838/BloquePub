@@ -19,13 +19,17 @@ public final class RuleParser {
         Parsed(Set<String>d,Set<String>a){mutableDeny=d;mutableAllow=a;deny=Collections.unmodifiableSet(d);allow=Collections.unmodifiableSet(a);}
         // Exclusive, unpublished accumulator used by Rules.build; no large set clone.
         FilterIndex mergeForIndex(Parsed builtIn,String user)throws IOException{
+            mergeRules(builtIn,user);
+            FilterIndex index=new FilterIndex(deny,allow);
+            checkInterrupted();
+            return index;
+        }
+        // Exclusive unpublished accumulator, shared by ordinary and security builds.
+        void mergeRules(Parsed builtIn,String user)throws IOException{
             checkInterrupted();
             if(builtIn!=this){mutableDeny.addAll(builtIn.deny);mutableAllow.addAll(builtIn.allow);}
             for(String s:user.split("[\\s,;]+")){String n=domain(s);if(n!=null)mutableAllow.add(n);}
             checkInterrupted();
-            FilterIndex index=new FilterIndex(deny,allow);
-            checkInterrupted();
-            return index;
         }
     }
     static void checkInterrupted()throws InterruptedIOException{if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();}

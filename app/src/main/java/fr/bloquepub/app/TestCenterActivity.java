@@ -14,20 +14,33 @@ import java.util.*;
 
 /** User-triggered test center. No background collection, no automatic upload. */
 public final class TestCenterActivity extends Activity {
-    private static final int EXPORT=41;
+    private static final int EXPORT=41, IMPORT=42;
+    private static final AuditCampaign CAMPAIGN=new AuditCampaign();
     private static final ReportIo REPORT_IO=new ReportIo();
     private static final java.util.concurrent.atomic.AtomicBoolean REPORT_PREPARATION=new java.util.concurrent.atomic.AtomicBoolean();
     private static final String[] MANUAL={"Navigation Wi-Fi", "Navigation données mobiles", "UDP IPv4 via application externe", "UDP IPv6 via application externe", "TCP IPv4 via application externe", "TCP IPv6 via application externe", "Exceptions de domaines", "Exclusion d’applications", "Bascule Wi-Fi / mobile", "Mode avion puis reprise", "Veille 30 min", "Redémarrage du téléphone", "Actualisation des filtres", "Comparaison publicités sans / avec VPN", "Endurance 24 h et batterie", "Repli UDP après panne TCP réelle", "Installation / mise à jour avec signature compatible"};
     private static final String[] CHOICES={"Non testé", "Réussi (déclaré)", "Échec (déclaré)", "Non applicable"};
     private final Spinner[] manual=new Spinner[MANUAL.length];
-    private TextView result,probeStatus,enduranceStatus;
+    private TextView result,probeStatus,enduranceStatus,campaignStatus;
+    private ProgressBar campaignProgress;
+    private BrandUi.Section detailsSection;
+    private String summary="Aucune campagne automatique exécutée.";
+    private boolean cancelling;
     private EnduranceProbe endurance(){return ((PepouzeApp)getApplication()).enduranceProbe();}
     private MemoryProbe probe(){return ((PepouzeApp)getApplication()).memoryProbe();}
     private Button run,share,save,cancel,copy;
     private CheckBox network;
     private EditText notes;
     private volatile Thread worker;
-    private String automatic="Aucune campagne automatique exécutée.\n", pendingExport;
+    private Thread importWorker; // UI-owned; interruption is cooperative, not a provider timeout.
+    private String automatic="Aucune campagne automatique exécutée.\n";
+    private byte[] pendingExport;
+    private boolean pendingImport;
+    private SelfTest.Report completedReport;
+    private AuditComparison.Campaign reference,current;
+    private String campaignContext="", comparisonText="";
+    private TextView comparisonStatus;
+    private AlertDialog previewDialog;
     private NetworkDiagnostics startStats;
     private NetworkDiagnostics.Snapshot startSnapshot;
     private long startAt;
@@ -37,29 +50,49 @@ public final class TestCenterActivity extends Activity {
     private BrandUi.Section memorySection,enduranceSection,manualSection;
     // Retain sensitive draft text only in process memory across configuration changes.
     private static final class Draft {
-        final String automatic, pending, notes;
-        Draft(String automatic,String pending,String notes){this.automatic=automatic;this.pending=pending;this.notes=notes;}
+        final String automatic, notes, summary;
+        final byte[] pending;
+        final SelfTest.Report completed;
+        AuditComparison.Campaign reference,current;
+        String comparisonText;
+        boolean pendingImport;
+        final NetworkDiagnostics stats;
+        final NetworkDiagnostics.Snapshot snapshot;
+        final long at;
+        final int battery;
+        Draft(String automatic,byte[] pending,SelfTest.Report completed,String notes,String summary,NetworkDiagnostics stats,NetworkDiagnostics.Snapshot snapshot,long at,int battery){this.automatic=automatic;this.pending=pending;this.completed=completed;this.notes=notes;this.summary=summary;this.stats=stats;this.snapshot=snapshot;this.at=at;this.battery=battery;}
     }
     private String completedOrInterrupted(){return running?"Campagne interrompue par recréation de l’écran; relancer.\n":automatic;}
-    @Override public Object onRetainNonConfigurationInstance(){return new Draft(completedOrInterrupted(),pendingExport,notes.getText().toString());}
+    @Override public Object onRetainNonConfigurationInstance(){Draft draft=new Draft(completedOrInterrupted(),pendingExport,running?null:completedReport,notes.getText().toString(),running?"Campagne interrompue par recréation de l’écran; relancer.":summary,startStats,startSnapshot,startAt,startBattery);draft.pendingImport=pendingImport;draft.reference=reference;draft.current=running?null:current;draft.comparisonText=running?"":comparisonText;return draft;}
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private TextView text(LinearLayout parent,String value,int size){TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(getColor(R.color.pepouze_onsurface));t.setPadding(0,dp(4),0,dp(4));parent.addView(t);return t;}
     private Button button(LinearLayout parent,String label,Runnable task){return BrandUi.button(parent,label,task,0,false);}
     private Button primary(LinearLayout parent,String label,Runnable task){return BrandUi.button(parent,label,task,0,true);}
-    @Override public void onCreate(Bundle state){super.onCreate(state);if(Build.VERSION.SDK_INT>=33)setRecentsScreenshotEnabled(false);setTitle("Pépouze — Centre de tests");
+    @Override public void onCreate(Bundle state){super.onCreate(state);if(Build.VERSION.SDK_INT>=33)setRecentsScreenshotEnabled(false);setTitle("Pépouze — Audit & Diagnostic");
         ScrollView scroll=new ScrollView(this);LinearLayout l=BrandUi.content(scroll);setContentView(scroll);
         button(l,getString(R.string.ui_back),this::finish);
         BrandUi.heading(l,R.string.ui_test_center).setTextSize(24);text(l,"Tests internes, tests réseau facultatifs et recette sur téléphone. Aucun rapport envoyé automatiquement. Les tests internes ne prouvent pas le passage dans le tunnel VPN.",16);
         BrandUi.heading(l,R.string.ui_automatic_tests);
-        network=new CheckBox(this);network.setMinHeight(dp(48));network.setText(R.string.test_network_consent);l.addView(network);
+        network=new CheckBox(this);network.setSaveEnabled(false);network.setMinHeight(dp(48));network.setText(R.string.test_network_consent);l.addView(network);
         run=primary(l,getString(R.string.ui_run_tests),this::start);
-        cancel=button(l,"Annuler la campagne",()->{Thread t=worker;if(t!=null)t.interrupt();cancel.setEnabled(false);});cancel.setEnabled(false);cancel.setVisibility(View.GONE);
-        result=text(l,automatic,14);result.setTextIsSelectable(true);result.setSaveEnabled(false);
+        cancel=button(l,"Annuler la campagne",()->{Thread t=worker;if(t!=null){cancelling=true;t.interrupt();campaignStatus.setText("Annulation demandée — arrêt en cours…");}cancel.setEnabled(false);});cancel.setEnabled(false);cancel.setVisibility(View.GONE);
+        campaignStatus=text(l,summary,16);campaignStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        campaignProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);campaignProgress.setMax(7);campaignProgress.setVisibility(View.GONE);campaignProgress.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);l.addView(campaignProgress,new LinearLayout.LayoutParams(-1,-2));
+        detailsSection=new BrandUi.Section(l,R.string.ui_audit_details,0);
+        result=text(detailsSection.body,automatic,14);result.setTextIsSelectable(true);result.setSaveEnabled(false);
+        BrandUi.heading(l,R.string.ui_audit_comparison);
+        text(l,"Référence conservée uniquement dans cet écran, en mémoire. Effectuez les deux campagnes dans des conditions similaires.",14);
+        comparisonStatus=text(l,"Aucune référence sélectionnée.",14);comparisonStatus.setSaveEnabled(false);comparisonStatus.setTextIsSelectable(true);
+        button(l,"Utiliser la dernière campagne comme référence",()->{if(operationBlocked())return;if(current==null){comparisonStatus.setText("Campagne complète requise.");return;}reference=current;comparisonText="";refreshComparison();});
+        button(l,"Comparer avec la référence",this::confirmComparison);
+        button(l,"Importer et rapprocher une campagne…",this::chooseImport);
+        text(l,"Les fichiers importés sont des déclarations non authentifiées. Le rapprochement affiche les valeurs brutes, sans verdict ni écart calculé.",14);
+        button(l,"Effacer la référence",()->{if(operationBlocked())return;reference=null;comparisonText="";refreshComparison();});
         memorySection=new BrandUi.Section(l,R.string.ui_memory_section,0);
         LinearLayout memory=memorySection.body;
         text(memory,getString(R.string.memory_probe_help),14);
         probeStatus=text(memory,probe().status(),14);
-        button(memory,getString(R.string.memory_probe_start),()->{if(running)return;probe().arm();probeStatus.setText(probe().status());});
+        button(memory,getString(R.string.memory_probe_start),()->{if(operationBlocked())return;probe().arm();probeStatus.setText(probe().status());});
         button(memory,getString(R.string.memory_probe_status),()->probeStatus.setText(probe().status()));
         enduranceSection=new BrandUi.Section(l,R.string.endurance_title,0);
         LinearLayout enduranceBody=enduranceSection.body;
@@ -82,11 +115,12 @@ public final class TestCenterActivity extends Activity {
         text(l,"Le rapport inclut le modèle, les dates, les compteurs et vos observations. Vérifiez son contenu avant export : le destinataire ou fournisseur de fichiers choisi peut le conserver. Les brouillons non exportés sont conservés en mémoire uniquement et peuvent être perdus si Android arrête le processus.",14);
         copy=button(l,"Copier le rapport complet",()->prepareReport(0));
         share=button(l,"Partager le rapport texte",()->prepareReport(1));
-        save=button(l,"Enregistrer le rapport (.txt)",()->prepareReport(2));
-        if(state!=null){memorySection.setExpanded(state.getBoolean("memory_open"));enduranceSection.setExpanded(state.getBoolean("endurance_open"));manualSection.setExpanded(state.getBoolean("manual_open"));network.setChecked(state.getBoolean("network"));int[] values=state.getIntArray("manual");if(values!=null)for(int i=0;i<Math.min(values.length,manual.length);i++)if(values[i]>=0&&values[i]<CHOICES.length)manual[i].setSelection(values[i]);}
-        Object retained=getLastNonConfigurationInstance();if(retained instanceof Draft){Draft draft=(Draft)retained;automatic=draft.automatic;pendingExport=draft.pending;notes.setText(draft.notes);result.setText(automatic);}
-        updateReportButtons();
-        captureBaseline();
+        save=button(l,"Enregistrer un rapport…",this::chooseExport);
+        Object retained=getLastNonConfigurationInstance();
+        if(state!=null){detailsSection.setExpanded(state.getBoolean("audit_details_open"));memorySection.setExpanded(state.getBoolean("memory_open"));enduranceSection.setExpanded(state.getBoolean("endurance_open"));manualSection.setExpanded(state.getBoolean("manual_open"));network.setChecked(retained instanceof Draft && state.getBoolean("network"));int[] values=retained instanceof Draft?state.getIntArray("manual"):null;if(values!=null)for(int i=0;i<Math.min(values.length,manual.length);i++)if(values[i]>=0&&values[i]<CHOICES.length)manual[i].setSelection(values[i]);}
+        if(retained instanceof Draft){Draft draft=(Draft)retained;automatic=draft.automatic;pendingExport=draft.pending;pendingImport=draft.pendingImport;completedReport=draft.completed;reference=draft.reference;current=draft.current;comparisonText=draft.comparisonText;notes.setText(draft.notes);result.setText(automatic);summary=draft.summary;campaignStatus.setText(summary);startStats=draft.stats;startSnapshot=draft.snapshot;startAt=draft.at;startBattery=draft.battery;}
+        else {captureBaseline();if(state!=null){automatic="Brouillon précédent indisponible après recréation de l’écran. Relancez les contrôles.\n";summary=automatic.trim();result.setText(automatic);campaignStatus.setText(summary);}}
+        refreshComparison();updateReportButtons();
     }
     private ArrayAdapter<String> choiceAdapter(){
         return new ArrayAdapter<String>(this,android.R.layout.simple_spinner_item,CHOICES){
@@ -98,52 +132,157 @@ public final class TestCenterActivity extends Activity {
             @Override public View getDropDownView(int position,View convertView,ViewGroup parent){return wrap(super.getDropDownView(position,convertView,parent));}
         };
     }
+    // Shared workers may outlive this Activity. Recheck on each user action,
+    // including the positive button of a previously opened dialog.
+    private boolean operationBlocked(){
+        if(!AuditCampaign.operationsBlocked(running,CAMPAIGN.busy(),preparingReport,REPORT_PREPARATION.get(),(pendingExport!=null||pendingImport),REPORT_IO.busy()))return false;
+        Toast.makeText(this,"Une opération d’audit ou d’export est encore en cours.",Toast.LENGTH_SHORT).show();return true;
+    }
     private void confirmStartEndurance(int minutes){
-        if(running||endurance().isBusy()){Toast.makeText(this,R.string.endurance_busy,Toast.LENGTH_SHORT).show();return;}
+        if(operationBlocked())return;
+        if(CAMPAIGN.busy()||endurance().isBusy()){Toast.makeText(this,R.string.endurance_busy,Toast.LENGTH_SHORT).show();return;}
         if(endurance().hasReport())new AlertDialog.Builder(this).setTitle(R.string.ui_replace_report).setMessage(R.string.ui_replace_report_detail).setNegativeButton("Annuler",null).setPositiveButton("Démarrer",(d,w)->startEndurance(minutes)).show();
         else startEndurance(minutes);
     }
-    private void confirmClearEndurance(){if(endurance().isBusy()){Toast.makeText(this,R.string.endurance_busy,Toast.LENGTH_SHORT).show();return;}new AlertDialog.Builder(this).setTitle(R.string.ui_clear_report).setMessage(R.string.ui_clear_report_detail).setNegativeButton("Annuler",null).setPositiveButton("Effacer",(d,w)->{if(endurance().isBusy()){Toast.makeText(this,R.string.endurance_busy,Toast.LENGTH_SHORT).show();return;}endurance().clear();enduranceStatus.setText(endurance().status());}).show();}
-    private void startEndurance(int minutes){if(running||!endurance().start(minutes)){Toast.makeText(this,R.string.endurance_busy,Toast.LENGTH_SHORT).show();return;}enduranceStatus.setText(endurance().status());}
+    private void confirmClearEndurance(){if(operationBlocked())return;if(endurance().isBusy()){Toast.makeText(this,R.string.endurance_busy,Toast.LENGTH_SHORT).show();return;}new AlertDialog.Builder(this).setTitle(R.string.ui_clear_report).setMessage(R.string.ui_clear_report_detail).setNegativeButton("Annuler",null).setPositiveButton("Effacer",(d,w)->{if(endurance().isBusy()){Toast.makeText(this,R.string.endurance_busy,Toast.LENGTH_SHORT).show();return;}if(operationBlocked())return;endurance().clear();enduranceStatus.setText(endurance().status());}).show();}
+    private void startEndurance(int minutes){if(operationBlocked())return;if(CAMPAIGN.busy()||!endurance().start(minutes)){Toast.makeText(this,R.string.endurance_busy,Toast.LENGTH_SHORT).show();return;}enduranceStatus.setText(endurance().status());}
     private void captureBaseline(){startStats=DnsVpn.diagnostics;startSnapshot=startStats.snapshot();startAt=SystemClock.elapsedRealtime();startBattery=battery();}
     private int battery(){return battery(this);}
     private static int battery(Context context){BatteryManager b=context.getSystemService(BatteryManager.class);int v=b==null?-1:b.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);return v>=0&&v<=100?v:-1;}
     private static String connectivity(Context context){try{ConnectivityManager c=context.getSystemService(ConnectivityManager.class);Network n=c==null?null:c.getActiveNetwork();NetworkCapabilities x=n==null?null:c.getNetworkCapabilities(n);if(x==null)return "indisponible";return "Wi-Fi="+x.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)+", mobile="+x.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)+", VPN="+x.hasTransport(NetworkCapabilities.TRANSPORT_VPN)+", validé="+x.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)+", DNS privé actif="+privateDns(c,n);}catch(RuntimeException e){return "indisponible";}}
     private static String privateDns(ConnectivityManager c,Network n){if(Build.VERSION.SDK_INT<28)return "non applicable";LinkProperties p=c.getLinkProperties(n);return p==null?"inconnu":Boolean.toString(p.isPrivateDnsActive());}
-    private void setRunning(boolean b){running=b;run.setEnabled(!b);cancel.setEnabled(b);cancel.setVisibility(b?View.VISIBLE:View.GONE);network.setEnabled(!b);updateReportButtons();}
-    private void start(){if(running||preparingReport)return;probe().cancelUnfinished();probeStatus.setText(probe().status());captureBaseline();setRunning(true);automatic="Campagne en cours (résultat non définitif).\n";result.setText(automatic);run.setText(R.string.ui_tests_running);boolean consent=network.isChecked();
+    private void setRunning(boolean b){running=b;campaignProgress.setVisibility(b?View.VISIBLE:View.GONE);run.setEnabled(!b);cancel.setEnabled(b);cancel.setVisibility(b?View.VISIBLE:View.GONE);network.setEnabled(!b);updateReportButtons();}
+    // Called on the main looper: tunnel lifecycle transitions cannot interleave.
+    private static StabilityAudit.Sample stabilitySample(){
+        NetworkDiagnostics session=DnsVpn.diagnostics;
+        TcpHealth health=DnsVpn.tcpHealth;
+        TcpHealth.State before=health.state();
+        NetworkDiagnostics.PassiveTotals totals=session.passiveTotals();
+        TcpHealth.State after=health.state();
+        HomeUiState state=before!=after?HomeUiState.TRANSITION:
+            HomeUiState.resolve(DnsVpn.active,DnsVpn.recovering,after,false,DnsVpn.dnsOutage);
+        return new StabilityAudit.Sample(session,state,totals,SystemClock.elapsedRealtime());
+    }
+    private StabilityAudit.Sample endStabilitySample() throws InterruptedException {
+        java.util.concurrent.FutureTask<StabilityAudit.Sample> task=new java.util.concurrent.FutureTask<>(TestCenterActivity::stabilitySample);
+        Handler main=new Handler(Looper.getMainLooper());
+        if(!main.post(task))return null;
+        try{return task.get(1,java.util.concurrent.TimeUnit.SECONDS);}
+        catch(java.util.concurrent.ExecutionException|java.util.concurrent.TimeoutException e){return null;}
+        finally{task.cancel(false);main.removeCallbacks(task);}
+    }
+    private void phase(int number,String label){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()&&running&&!cancelling){campaignProgress.setProgress(number-1);campaignStatus.setText("Étape "+number+" sur 7 — "+label);}});}
+    private void start(){if(running||preparingReport)return;if(operationBlocked())return;if(endurance().isBusy()){Toast.makeText(this,"Attendez la fin de l’opération d’endurance avant de lancer les tests.",Toast.LENGTH_LONG).show();return;}if(!CAMPAIGN.acquire()){Toast.makeText(this,"Une campagne précédente est encore en cours d’arrêt.",Toast.LENGTH_LONG).show();return;}
+        try{completedReport=null;current=null;comparisonText="";refreshComparison();cancelling=false;campaignProgress.setProgress(0);probe().cancelUnfinished();probeStatus.setText(probe().status());captureBaseline();setRunning(true);automatic="Campagne en cours (résultat non définitif).\n";result.setText(automatic);run.setText(R.string.ui_tests_running);boolean consent=network.isChecked();campaignContext=comparisonContext(consent);
+        final StabilityAudit.Sample stabilityStart=stabilitySample();
         worker=new Thread(()->{
-            SelfTest.Report r=new SelfTest.Report();long t=SystemClock.elapsedRealtime(),cpu=Debug.threadCpuTimeNanos();long pss=Debug.getPss();
+            SelfTest.Report r=new SelfTest.Report();try{
+            long t=SystemClock.elapsedRealtime(),cpu=Debug.threadCpuTimeNanos();long pss=Debug.getPss();
+            phase(1,"Contrôles internes");
             try{RuleParser.Parsed p=RuleParser.parseBoth(getAssets().open("domains.txt"));Rules.Snapshot live=Rules.snapshot;SelfTest.offline(r,p,live::blocked);}catch(Exception|LinkageError|AssertionError e){r.add("LOCAL-SUITE",SelfTest.Status.FAIL,e.getClass().getSimpleName());}
+            phase(2,"Moteur natif");
             for(int family:new int[]{4,6})for(boolean pipeline:new boolean[]{false,true})r.check("JNI-IP"+family+(pipeline?"-PIPELINE":"-MULTI"),()->{NativeSelfTest.family(family,pipeline);return (pipeline?16:8)+" échanges natifs synthétiques sur cet appareil";});
-            SelfTest.benchmarks(r);
-            SelfTest.network(r,Net::resolve,SystemClock::elapsedRealtime,consent);
+            phase(3,"Performances");SelfTest.benchmarks(r);
+            phase(4,"Mémoire");MemoryAudit.run(r,()->{
+                Debug.MemoryInfo m=new Debug.MemoryInfo();Debug.getMemoryInfo(m);
+                return new String[]{m.getMemoryStat("summary.total-pss"),m.getMemoryStat("summary.java-heap"),m.getMemoryStat("summary.native-heap")};
+            });
+            phase(5,"Sécurité locale");SecurityAudit.run(r,()->{
+                Rules.Snapshot rules=Rules.snapshot;
+                return new SecurityAudit.FilterSample(rules.index,rules.loaded,rules.downloaded);
+            },()->{
+                android.content.SharedPreferences prefs=getSharedPreferences("bp",0);
+                return prefs.getLong("filters",0);
+            },System::currentTimeMillis,()->getSharedPreferences("bp",0).getStringSet("excluded_apps",Collections.emptySet()).size(),
+                ()->(getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_ALLOW_BACKUP)!=0,
+                ()->(getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_USES_CLEARTEXT_TRAFFIC)!=0);
+            phase(6,"Contrôles réseau selon votre choix");SelfTest.network(r,Net::resolve,SystemClock::elapsedRealtime,consent);
+            phase(7,"Stabilité");StabilityAudit.run(r,stabilityStart,this::endStabilitySample);
             boolean cancelled=Thread.currentThread().isInterrupted();
             String output=r.text()+"Durée campagne ms : "+(SystemClock.elapsedRealtime()-t)+"\nCPU thread ms : "+(Debug.threadCpuTimeNanos()-cpu)/1000000+"\nPSS avant/après Kio : "+pss+" / "+Debug.getPss()+"\nCampagne annulée : "+cancelled+"\n";
-            runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){automatic=output;result.setText(output);setRunning(false);run.setText(R.string.ui_run_tests);worker=null;}});
+            finishCampaign(output,AuditCampaign.summary(r,cancelled,false),cancelled?null:r);
+            }catch(RuntimeException|LinkageError|AssertionError e){finishCampaign(r.text()+"Campagne interrompue par une erreur interne.\n",AuditCampaign.summary(r,Thread.currentThread().isInterrupted(),true),null);}
+            finally{CAMPAIGN.release();}
         },"pepouze-self-test");worker.start();
+        }catch(RuntimeException e){CAMPAIGN.release();finishCampaign("Démarrage impossible.\n","Démarrage impossible — aucun résultat.",null);}
+    }
+    private void finishCampaign(String output,String status,SelfTest.Report completed){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){automatic=output+(cancelling&&completed!=null?"Annulation demandée avant publication — résultat non comparable.\n":"");completedReport=!cancelling&&AuditCampaign.complete(completed)?completed:null;current=null;if(completedReport!=null){try{current=new AuditComparison.Campaign("audit-52-v1",campaignContext.equals(comparisonContext(network.isChecked()))?campaignContext:"",true,completed,BuildConfig.VERSION_NAME,BuildConfig.VERSION_CODE);}catch(IllegalArgumentException ignored){/* Invalid report is not comparable. */}}refreshComparison();summary=cancelling&&completed!=null?"Annulation demandée avant publication — résultat non comparable.":status;result.setText(automatic);campaignStatus.setText(summary);setRunning(false);run.setText(R.string.ui_run_tests);worker=null;}});
+    }
+    private String comparisonContext(boolean consent){String link=connectivity(this);if("indisponible".equals(link)||DnsVpn.recovering)return "";return BuildConfig.VERSION_CODE+":"+Build.VERSION.SDK_INT+":"+DnsVpn.active+":"+consent+":"+link;}
+    private void refreshComparison(){comparisonStatus.setText(!comparisonText.isEmpty()?comparisonText:reference==null?"Aucune référence sélectionnée.":current==reference?"Référence sélectionnée. Lancez une nouvelle campagne.":current==null?"Référence conservée. Campagne complète requise.":"Référence et nouvelle campagne disponibles.");}
+    private void confirmComparison(){
+        if(operationBlocked())return;
+        if(reference==null||current==null||reference==current){refreshComparison();return;}
+        final AuditComparison.Campaign a=reference,b=current;
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Conditions de comparaison")
+            .setMessage("Confirmez que les conditions de charge, température, activité du VPN et configuration des filtres étaient similaires. Les écarts ne prouvent pas un gain de performance.")
+            .setNegativeButton("Annuler",null).setPositiveButton("Confirmer et comparer",(d,w)->{if(!resumed||operationBlocked()||reference!=a||current!=b)return;comparisonText=AuditComparisonText.render(a,b);refreshComparison();}).create();
+        previewDialog=dialog;dialog.show();
     }
     private static String memoryDetails(){Debug.MemoryInfo m=new Debug.MemoryInfo();Debug.getMemoryInfo(m);StringBuilder b=new StringBuilder("Mémoire Android (Kio, catégories non nécessairement additives):");for(String key:new String[]{"summary.java-heap","summary.native-heap","summary.code","summary.stack","summary.graphics","summary.private-other","summary.system","summary.total-pss","summary.total-swap"})b.append("\n").append(key).append(": ").append(m.getMemoryStat(key));return b.toString();}
     private void updateReportButtons(){boolean enabled=!running&&!preparingReport&&pendingExport==null;copy.setEnabled(enabled);save.setEnabled(enabled);share.setEnabled(enabled);}
+    private void chooseImport(){
+        if(!resumed||operationBlocked())return;
+        if(current==null){Toast.makeText(this,"Campagne locale complète requise",Toast.LENGTH_LONG).show();return;}
+        pendingImport=true;
+        try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),IMPORT);}
+        catch(RuntimeException e){pendingImport=false;Toast.makeText(this,"Sélecteur indisponible",Toast.LENGTH_LONG).show();}
+    }
+    private void receiveImport(int code,Intent data){
+        boolean expected=pendingImport;pendingImport=false;
+        if(code!=RESULT_OK)return;
+        if(!expected||current==null){Toast.makeText(this,"Import interrompu : relancez le rapprochement",Toast.LENGTH_LONG).show();return;}
+        if(operationBlocked())return;
+        final Uri source=data==null?null:data.getData();
+        if(source==null||!"content".equals(source.getScheme())||source.getAuthority()==null){Toast.makeText(this,"Source non autorisée",Toast.LENGTH_LONG).show();return;}
+        final AuditComparison.Campaign local=current;
+        final Context app=getApplicationContext();
+        final long token=++reportGeneration;
+        if(!REPORT_PREPARATION.compareAndSet(false,true))return;
+        preparingReport=true;updateReportButtons();run.setEnabled(false);
+        try{importWorker=new Thread(()->{
+            AuditExport.Prepared value=null;
+            try(InputStream input=app.getContentResolver().openInputStream(source)){
+                if(input!=null)value=AuditExport.portableComparison(input,local);
+            }catch(IOException|RuntimeException ignored){}finally{REPORT_PREPARATION.set(false);}
+            final AuditExport.Prepared output=value;
+            runOnUiThread(()->{
+                if(isFinishing()||isDestroyed())return;
+                importWorker=null;
+                preparingReport=false;updateReportButtons();run.setEnabled(!running);
+                if(!resumed||token!=reportGeneration||current!=local)return;
+                if(output==null){Toast.makeText(this,"Campagne invalide, incompatible ou illisible",Toast.LENGTH_LONG).show();return;}
+                deliverReport(7,output);
+            });
+        },"bp-campaign-import");importWorker.start();}catch(RuntimeException e){importWorker=null;REPORT_PREPARATION.set(false);preparingReport=false;updateReportButtons();run.setEnabled(!running);Toast.makeText(this,"Import indisponible",Toast.LENGTH_LONG).show();}
+    }
+    private void chooseExport(){
+        if(operationBlocked())return;
+        String[] formats=completedReport==null?new String[]{"TXT — rapport complet","ZIP — rapport texte et manifeste"}:current==null?new String[]{"TXT — rapport complet","JSON — résultats automatiques","CSV — résultats automatiques","ZIP — tous les formats"}:new String[]{"TXT — rapport complet","JSON — résultats automatiques","CSV — résultats automatiques","ZIP — tous les formats","Campagne portable — référence non authentifiée"};
+        new AlertDialog.Builder(this).setTitle("Format du rapport").setItems(formats,(d,i)->prepareReport(completedReport==null&&i==1?5:i+2)).setNegativeButton("Annuler",null).show();
+    }
     private void prepareReport(int action){
         if(!resumed||running||preparingReport||pendingExport!=null)return;
+        if(operationBlocked())return;
         if(action==2&&REPORT_IO.busy()){Toast.makeText(this,"Enregistrement déjà en cours",Toast.LENGTH_SHORT).show();return;}
         // Views and MemoryProbe belong to the main thread. Capture immutable values before dispatch.
         StringBuilder manualText=new StringBuilder();
         for(int i=0;i<MANUAL.length;i++)manualText.append(MANUAL[i]).append(" : ").append(CHOICES[manual[i].getSelectedItemPosition()]).append('\n');
-        final String manualReport=manualText.toString(), observations=notes.getText().toString(), campaign=automatic, memoryReport=probe().report();
+        final String manualReport=manualText.toString(), observations=notes.getText().toString(), campaign=automatic+(comparisonText.isEmpty()?"":"\n"+comparisonText), memoryReport=probe().report();
         final NetworkDiagnostics baselineStats=startStats;
         final NetworkDiagnostics.Snapshot baselineSnapshot=startSnapshot;
         final long baselineAt=startAt;
         final int baselineBattery=startBattery;
         final Context app=getApplicationContext();
+        final SelfTest.Report structured=completedReport;
+        final AuditComparison.Campaign portable=current;
         final long token=++reportGeneration;
         if(!REPORT_PREPARATION.compareAndSet(false,true)){Toast.makeText(this,"Préparation déjà en cours",Toast.LENGTH_SHORT).show();return;}
         preparingReport=true;updateReportButtons();run.setEnabled(false);
         try{new Thread(()->{
-            String value=null;
-            try{value=report(app,campaign,memoryReport,manualReport,observations,baselineStats,baselineSnapshot,baselineAt,baselineBattery);}catch(RuntimeException ignored){}finally{REPORT_PREPARATION.set(false);}
-            final String output=value;
+            AuditExport.Prepared value=null;
+            try{if(action==6)value=AuditExport.portable(portable);else{String text=report(app,campaign,memoryReport,manualReport,observations,baselineStats,baselineSnapshot,baselineAt,baselineBattery);value=AuditExport.prepare(action,text,structured);}}catch(IOException|RuntimeException ignored){}finally{REPORT_PREPARATION.set(false);}
+            final AuditExport.Prepared output=value;
             runOnUiThread(()->{
                 if(isFinishing()||isDestroyed())return;
                 preparingReport=false;updateReportButtons();run.setEnabled(!running);
@@ -153,25 +292,34 @@ public final class TestCenterActivity extends Activity {
             });
         },"bp-report-prepare").start();}catch(RuntimeException e){REPORT_PREPARATION.set(false);preparingReport=false;updateReportButtons();run.setEnabled(!running);Toast.makeText(this,"Préparation du rapport impossible",Toast.LENGTH_LONG).show();}
     }
-    private void deliverReport(int action,String output){
+    private void deliverReport(int action,AuditExport.Prepared output){
+        ScrollView scroll=new ScrollView(this);
+        TextView content=new TextView(this);content.setText(output.preview);content.setTextIsSelectable(true);content.setSaveEnabled(false);content.setPadding(dp(16),dp(8),dp(16),dp(8));scroll.addView(content);
+        previewDialog=new AlertDialog.Builder(this).setTitle("Vérifier le rapport avant export").setView(scroll)
+            .setNegativeButton("Annuler",null).setPositiveButton(action==0?"Copier":action==1?"Partager":"Enregistrer",(d,w)->commitExport(action,output)).create();
+        previewDialog.setOnDismissListener(d->previewDialog=null);previewDialog.show();
+    }
+    private void commitExport(int action,AuditExport.Prepared output){
+        if(!resumed||operationBlocked())return;
         try{
-            if(action==0){if(PrivacyUi.copySensitive(this,"Rapport Pépouze",output)&&Build.VERSION.SDK_INT<33)Toast.makeText(this,"Rapport copié",Toast.LENGTH_SHORT).show();}
-            else if(action==1){Intent i=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,output).putExtra(Intent.EXTRA_SUBJECT,"Rapport Pépouze");startActivity(Intent.createChooser(i,"Partager le rapport"));}
-            else{pendingExport=output;updateReportButtons();Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain").putExtra(Intent.EXTRA_TITLE,"Pepouze-rapport-"+BuildConfig.VERSION_NAME+".txt");startActivityForResult(i,EXPORT);}
+            if(action==0){if(PrivacyUi.copySensitive(this,"Rapport Pépouze",output.preview)&&Build.VERSION.SDK_INT<33)Toast.makeText(this,"Rapport copié",Toast.LENGTH_SHORT).show();}
+            else if(action==1){Intent i=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,output.preview).putExtra(Intent.EXTRA_SUBJECT,"Rapport Pépouze");startActivity(Intent.createChooser(i,"Partager le rapport"));}
+            else{pendingExport=output.bytes;updateReportButtons();Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(output.mime).putExtra(Intent.EXTRA_TITLE,"Pepouze-rapport-"+BuildConfig.VERSION_NAME+output.extension);startActivityForResult(i,EXPORT);}
         }catch(RuntimeException e){pendingExport=null;updateReportButtons();Toast.makeText(this,"Export indisponible",Toast.LENGTH_LONG).show();}
     }
     private static String report(Context app,String automatic,String memoryReport,String manualReport,String observations,NetworkDiagnostics startStats,NetworkDiagnostics.Snapshot startSnapshot,long startAt,int startBattery){StringBuilder b=new StringBuilder("PEPOUZE TEST REPORT v2\n");SimpleDateFormat fmt=new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'",Locale.ROOT);fmt.setTimeZone(TimeZone.getTimeZone("UTC"));b.append("UTC: ").append(fmt.format(new Date())).append("\nVersion: ").append(BuildConfig.VERSION_NAME).append(" / ").append(BuildConfig.VERSION_CODE).append("\nAndroid API: ").append(Build.VERSION.SDK_INT).append("\nModèle: ").append(Build.MODEL).append("\nABI: ").append(Arrays.toString(Build.SUPPORTED_ABIS)).append("\nVPN actif: ").append(DnsVpn.active).append(" | reprise: ").append(DnsVpn.recovering).append(" | TCP: ").append(DnsVpn.tcpHealth.state()).append("\nRéseau vu par Pépouze (hors tunnel): ").append(connectivity(app)).append("\n");
         Rules.Snapshot rules=Rules.snapshot;b.append("Index courant blocages/exceptions: ").append(rules.index.denyCount()).append(" / ").append(rules.index.allowCount()).append("\nIndex tableaux utiles octets: ").append(rules.index.payloadBytes()).append("\nDernière actualisation filtres (epoch ms): ").append(app.getSharedPreferences("bp",0).getLong("filters",0)).append("\n");
         b.append("\n").append(automatic).append("\nCOMPTEURS RÉELS (passifs, cumulés depuis le dernier tunnel)\n");NetworkDiagnostics d=DnsVpn.diagnostics;NetworkDiagnostics.Snapshot end=d.snapshot();boolean same=d==startStats;
         b.append("Même instance de tunnel depuis le début de l’observation: ").append(same).append("\nDurée observation ms: ").append(SystemClock.elapsedRealtime()-startAt).append("\nBatterie début/fin (%): ").append(startBattery).append(" / ").append(battery(app)).append(" (non attribuable à Pépouze seul)\nPSS actuel Kio: ").append(Debug.getPss()).append("\n").append(memoryDetails()).append("\n").append(end.details()).append("\n");
-        String[] channels={"UDP4","UDP6","TCP4","TCP6"};for(int i=0;i<4;i++){long[] x=end.rows[i];b.append(channels[i]).append(" total=").append(x[0]).append(" bloquées=").append(x[1]).append(" échecs=").append(x[2]).append(" moyenne_ms=").append(x[0]==0?"N/A":end.mean(i)).append(" max_ms=").append(x[4]).append(" rejets=").append(x[5]).append(" pertes=").append(x[6]);if(same)b.append(" delta_total=").append(x[0]-startSnapshot.rows[i][0]).append(" delta_blocages=").append(x[1]-startSnapshot.rows[i][1]);b.append('\n');}
+        String[] channels={"UDP4","UDP6","TCP4","TCP6"};for(int i=0;i<4;i++){long[] x=end.rows[i];b.append(channels[i]).append(" total=").append(x[0]).append(" bloquées=").append(x[1]).append(" échecs=").append(x[2]).append(" moyenne_ms=").append(x[0]==0?"N/A":end.mean(i)).append(" max_ms=").append(x[4]).append(" rejets=").append(x[5]).append(" pertes=").append(x[6]);if(same)b.append(" delta_total=").append(AuditCampaign.delta(startSnapshot.rows[i][0],x[0])).append(" delta_blocages=").append(AuditCampaign.delta(startSnapshot.rows[i][1],x[1]));b.append('\n');}
         b.append("\n").append(memoryReport).append("\n").append(((PepouzeApp)app).enduranceProbe().report()).append("\n");
         b.append("Sessions TCP v4/v6: ").append(Arrays.toString(end.sessions)).append("\nPaquets invalides/non pris en charge: ").append(end.invalidPackets).append("\n\nRECETTE MANUELLE (déclarations utilisateur, non vérifiées automatiquement)\n");b.append(manualReport);b.append("Observations : ").append(observations).append("\n\nLIMITES : les tests internes ne traversent pas le TUN; les compteurs passifs ne prouvent pas à eux seuls un échange précis. Aucun taux de blocage réel ni garantie 100 %. Pas de journal de navigation.\n");return b.toString();}
-    @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putBoolean("network",network.isChecked());out.putBoolean("memory_open",memorySection.isExpanded());out.putBoolean("endurance_open",enduranceSection.isExpanded());out.putBoolean("manual_open",manualSection.isExpanded());int[] a=new int[manual.length];for(int i=0;i<a.length;i++)a[i]=manual[i].getSelectedItemPosition();out.putIntArray("manual",a);}
+    @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putBoolean("audit_details_open",detailsSection.isExpanded());out.putBoolean("network",network.isChecked());out.putBoolean("memory_open",memorySection.isExpanded());out.putBoolean("endurance_open",enduranceSection.isExpanded());out.putBoolean("manual_open",manualSection.isExpanded());int[] a=new int[manual.length];for(int i=0;i<a.length;i++)a[i]=manual[i].getSelectedItemPosition();out.putIntArray("manual",a);}
     @Override protected void onActivityResult(int request,int code,Intent data){
         super.onActivityResult(request,code,data);
+        if(request==IMPORT){receiveImport(code,data);return;}
         if(request!=EXPORT)return;
-        String value=pendingExport;pendingExport=null;updateReportButtons();
+        byte[] value=pendingExport;pendingExport=null;updateReportButtons();
         if(code!=RESULT_OK)return;
         if(value==null){Toast.makeText(this,"Brouillon perdu après arrêt du processus. Relancez l’export.",Toast.LENGTH_LONG).show();return;}
         if(data==null||data.getData()==null){Toast.makeText(this,"Destination indisponible",Toast.LENGTH_LONG).show();return;}
@@ -180,12 +328,12 @@ public final class TestCenterActivity extends Activity {
         Handler main=new Handler(Looper.getMainLooper());
         // The chosen provider may be remote/slow. No Activity captured by the worker.
         try {
-            if(!REPORT_IO.export(value,()->app.getContentResolver().openOutputStream(destination,"wt"),
-                    ok->main.post(()->Toast.makeText(app,ok?"Rapport enregistré":"Échec de l’enregistrement",Toast.LENGTH_LONG).show())))
+            if(!REPORT_IO.exportBytes(value,()->app.getContentResolver().openOutputStream(destination,"wt"),
+                    ok->main.post(()->Toast.makeText(app,ok?"Rapport enregistré":"Échec de l’enregistrement : fichier éventuellement incomplet",Toast.LENGTH_LONG).show())))
                 Toast.makeText(this,"Enregistrement déjà en cours",Toast.LENGTH_SHORT).show();
         }catch(RuntimeException e){Toast.makeText(this,"Échec de l’enregistrement",Toast.LENGTH_LONG).show();}
     }
     @Override protected void onResume(){super.onResume();resumed=true;if(probeStatus!=null)probeStatus.setText(probe().status());if(enduranceStatus!=null)enduranceStatus.setText(endurance().status());}
-    @Override protected void onPause(){resumed=false;reportGeneration++;super.onPause();}
-    @Override protected void onDestroy(){Thread t=worker;if(t!=null)t.interrupt();super.onDestroy();}
+    @Override protected void onPause(){resumed=false;reportGeneration++;if(importWorker!=null)importWorker.interrupt();if(previewDialog!=null)previewDialog.dismiss();super.onPause();}
+    @Override protected void onDestroy(){Thread t=worker;if(t!=null)t.interrupt();if(importWorker!=null)importWorker.interrupt();super.onDestroy();}
 }

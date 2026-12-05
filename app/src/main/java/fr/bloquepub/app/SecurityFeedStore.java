@@ -1,0 +1,142 @@
+package fr.bloquepub.app;
+
+import java.io.*;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
+import java.nio.channels.OverlappingFileLockException;
+import java.nio.file.*;
+import java.security.*;
+import java.util.Set;
+
+/** Experimental single-source store. Exclusive writer per private directory; no VPN activation. */
+final class SecurityFeedStore {
+    private static final int MAGIC = 0x50534631;
+    private final Path directory, state;
+    private final String source;
+    private final PublicKey key;
+    interface CommitProbe { void checkpoint(boolean renamed) throws IOException; }
+    private final CommitProbe probe;
+
+    SecurityFeedStore(Path directory, String source, PublicKey key) throws IOException {
+        this(directory, source, key, renamed -> {});
+    }
+
+    // Host fault-injection seam; production constructor uses a no-op probe.
+    SecurityFeedStore(Path directory, String source, PublicKey key, CommitProbe probe) throws IOException {
+        this.probe = java.util.Objects.requireNonNull(probe);
+        this.directory = directory.toRealPath();
+        if (!Files.isDirectory(this.directory)) throw new IOException("Invalid security directory");
+        this.state = this.directory.resolve("security-feed.bin");
+        this.source = source;
+        this.key = key;
+    }
+
+    private static final class Record {
+        final SecurityFeedManifest manifest;
+        final byte[] body;
+        Record(SecurityFeedManifest manifest, byte[] body) { this.manifest = manifest; this.body = body; }
+    }
+
+    /** Read even an expired authenticated record to retain its rollback floor. */
+    private Record read() throws IOException {
+        InputStream raw;
+        try { raw = Files.newInputStream(state, LinkOption.NOFOLLOW_LINKS); }
+        catch (NoSuchFileException e) { return null; }
+        try (DataInputStream in = new DataInputStream(new BufferedInputStream(raw))) {
+            if (in.readInt() != MAGIC) throw new IOException("Invalid security store format");
+            long sequence = in.readLong(), expires = in.readLong();
+            int length = in.readInt();
+            byte[] digest = new byte[32]; in.readFully(digest);
+            int sigLength = in.readUnsignedShort();
+            if (sigLength == 0 || sigLength > 512) throw new IOException("Invalid stored signature length");
+            byte[] signature = new byte[sigLength]; in.readFully(signature);
+            SecurityFeedManifest m = SecurityFeedManifest.verify(source, key, 0, 0, source,
+                    sequence, expires, length, digest, signature);
+            byte[] body = new byte[m.length()]; in.readFully(body);
+            if (in.read() != -1) throw new IOException("Trailing security store data");
+            validateBody(m, body);
+            return new Record(m, body);
+        }
+    }
+
+    private static Set<String> validateBody(SecurityFeedManifest m, byte[] body) throws IOException {
+        try {
+            if (body.length != m.length() || !MessageDigest.isEqual(m.digest(), MessageDigest.getInstance("SHA-256").digest(body)))
+                throw new IOException("Invalid stored security feed");
+        } catch (NoSuchAlgorithmException e) { throw new IOException(e); }
+        return SecurityDomainFeed.read(new ByteArrayInputStream(body));
+    }
+
+    synchronized long floor() throws IOException {
+        Record previous = read();
+        return previous == null ? 0 : previous.manifest.sequence();
+    }
+
+    static final class Snapshot {
+        final SecurityFeedManifest manifest;
+        final Set<String> domains;
+        private Snapshot(SecurityFeedManifest manifest, Set<String> domains) {
+            this.manifest = manifest; this.domains = domains;
+        }
+    }
+
+    synchronized Snapshot snapshot(long now) throws IOException {
+        Record record = read();
+        if (record == null || now < 0 || record.manifest.expires() <= now)
+            throw new IOException("No fresh security feed");
+        return new Snapshot(record.manifest, validateBody(record.manifest, record.body));
+    }
+
+    synchronized Set<String> load(long now) throws IOException {
+        return snapshot(now).domains;
+    }
+
+    synchronized void commit(long now, long sequence, long expires, byte[] digest, byte[] signature, byte[] body) throws IOException {
+        try (FileChannel channel = FileChannel.open(directory.resolve("security-feed.lock"),
+                StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
+             FileLock lock = acquire(channel)) {
+            commitLocked(now, sequence, expires, digest, signature, body);
+        }
+    }
+
+    static FileLock acquire(FileChannel channel) throws IOException {
+        try {
+            FileLock lock = channel.tryLock();
+            if (lock != null) return lock;
+        } catch (OverlappingFileLockException e) { throw new IOException("Security store busy", e); }
+        throw new IOException("Security store busy");
+    }
+
+    private void commitLocked(long now, long sequence, long expires, byte[] digest, byte[] signature, byte[] body) throws IOException {
+        if (body == null || body.length == 0 || body.length > SecurityDomainFeed.MAX_BYTES ||
+                digest == null || digest.length != 32 || signature == null || signature.length == 0 || signature.length > 512)
+            throw new IOException("Invalid security record");
+        byte[] content = body.clone(), hash = digest.clone(), sig = signature.clone();
+        SecurityFeedManifest m = SecurityFeedManifest.verify(source, key, floor(), now, source,
+                sequence, expires, content.length, hash, sig);
+        validateBody(m, content);
+        RuleParser.checkInterrupted();
+        // All cooperating writers hold the same persistent lock file. Never unlink it.
+        try (DirectoryStream<Path> stages = Files.newDirectoryStream(directory, "security-stage-*.tmp")) {
+            for (Path stage : stages) {
+                RuleParser.checkInterrupted();
+                if (Files.isRegularFile(stage, LinkOption.NOFOLLOW_LINKS)) Files.deleteIfExists(stage);
+            }
+        }
+        Path temporary = Files.createTempFile(directory, "security-stage-", ".tmp");
+        try {
+            try (FileOutputStream stream = new FileOutputStream(temporary.toFile()); DataOutputStream out = new DataOutputStream(stream)) {
+                out.writeInt(MAGIC); out.writeLong(sequence); out.writeLong(expires); out.writeInt(content.length);
+                out.write(hash); out.writeShort(sig.length); out.write(sig); out.write(content);
+                out.flush(); stream.getFD().sync();
+            }
+            RuleParser.checkInterrupted();
+            probe.checkpoint(false);
+            RuleParser.checkInterrupted();
+            // No non-atomic fallback. Directory durability is platform-dependent.
+            Files.move(temporary, state, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            probe.checkpoint(true);
+            try (FileChannel dir = FileChannel.open(directory, StandardOpenOption.READ)) { dir.force(true); }
+        } finally { Files.deleteIfExists(temporary); }
+    }
+}

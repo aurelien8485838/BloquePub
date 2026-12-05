@@ -186,8 +186,9 @@ class UiPolicy(unittest.TestCase):
         for marker in ('notes.getText().toString()', 'manual[i].getSelectedItemPosition()', 'probe().report()', 'getApplicationContext()'):
             self.assertIn(marker,capture)
             self.assertNotIn(marker,worker)
-        self.assertIn('value=report(app,',worker)
-        self.assertLess(worker.index('value=report(app,'),worker.index('runOnUiThread('))
+        self.assertIn('String text=report(app,',worker)
+        self.assertLess(worker.index('String text=report(app,'),worker.index('runOnUiThread('))
+        self.assertLess(worker.index('AuditExport.prepare(action,text,structured)'),worker.index('runOnUiThread('))
         report=s.split('private static String report(',1)[1].split('void onSaveInstanceState',1)[0]
         for marker in ('Debug.getPss()', 'memoryDetails()', 'enduranceProbe().report()', 'connectivity(app)', 'battery(app)'):
             self.assertIn(marker,report)
@@ -202,7 +203,8 @@ class UiPolicy(unittest.TestCase):
         self.assertLess(prepare.index('!resumed||token!=reportGeneration'),prepare.index('deliverReport(action,output)'))
         self.assertIn('onPause(){resumed=false;reportGeneration++;',s)
         self.assertIn('if(running||preparingReport)return;',s)
-        for i in range(3): self.assertIn('()->prepareReport('+str(i)+')',s)
+        for i in range(2): self.assertIn('()->prepareReport('+str(i)+')',s)
+        self.assertIn("this::chooseExport",s)
 
     def test_diagnostic_result_invalidated_on_pause(self):
         s=source('MainActivity')
@@ -220,10 +222,76 @@ class UiPolicy(unittest.TestCase):
         create=s.split('void onCreate(Bundle state)',1)[1].split('private ArrayAdapter',1)[0]
         self.assertLess(create.index('pendingExport=draft.pending'),create.index('updateReportButtons()'))
         deliver=s.split('private void deliverReport(',1)[1].split('private static String report(',1)[0]
-        self.assertIn('pendingExport=output;updateReportButtons();',deliver)
+        self.assertIn('pendingExport=output.bytes;updateReportButtons();',deliver)
         self.assertIn('pendingExport=null;updateReportButtons();',deliver)
         result=s.split('void onActivityResult(',1)[1].split('void onResume()',1)[0]
         self.assertIn('pendingExport=null;updateReportButtons();',result)
         self.assertLess(result.index('updateReportButtons()'),result.index('if(code!=RESULT_OK)return'))
+
+    def test_export_preview_and_binary_contract(self):
+        s=source('TestCenterActivity')
+        preview=s.split('private void deliverReport(',1)[1].split('private void commitExport(',1)[0]
+        self.assertIn('setPositiveButton(',preview)
+        self.assertIn('commitExport(action,output)',preview)
+        self.assertNotIn('ACTION_CREATE_DOCUMENT',preview)
+        for marker in ('completedReport=draft.completed','cancelled?null:r','REPORT_IO.exportBytes(value,','setType(output.mime)','if(previewDialog!=null)previewDialog.dismiss()'):
+            self.assertIn(marker,s)
+
+    def test_audit_rotation_retains_measurement_context(self):
+        s=source('TestCenterActivity')
+        retain=s.split('Object onRetainNonConfigurationInstance()',1)[1].split('private int dp',1)[0]
+        for marker in ('startStats,startSnapshot,startAt,startBattery','completedOrInterrupted()'):
+            self.assertIn(marker,retain)
+        create=s.split('void onCreate(Bundle state)',1)[1].split('private ArrayAdapter',1)[0]
+        for marker in ('startStats=draft.stats','startSnapshot=draft.snapshot','startAt=draft.at','startBattery=draft.battery','else {captureBaseline();'):
+            self.assertIn(marker,create)
+        self.assertEqual(create.count('captureBaseline()'),1)
+
+    def test_audit_process_death_requires_new_consent(self):
+        s=source('TestCenterActivity')
+        create=s.split('void onCreate(Bundle state)',1)[1].split('private ArrayAdapter',1)[0]
+        self.assertIn('retained instanceof Draft && state.getBoolean("network")',create)
+        self.assertIn("network.setSaveEnabled(false)",create)
+        self.assertIn('retained instanceof Draft?state.getIntArray("manual"):null',create)
+        self.assertIn('Brouillon précédent indisponible',create)
+        save=s.split('void onSaveInstanceState(Bundle out)',1)[1].split('void onActivityResult',1)[0]
+        self.assertNotIn('putString(',save)
+
+    def test_audit_operations_guard_shared_workers(self):
+        s=source('TestCenterActivity')
+        guard=s.split('private boolean operationBlocked()',1)[1].split('private void confirmStartEndurance',1)[0]
+        for marker in ('CAMPAIGN.busy()','REPORT_PREPARATION.get()','pendingExport!=null','REPORT_IO.busy()'):
+            self.assertIn(marker,guard)
+        for method in ('private void start()','private void confirmStartEndurance(int minutes)','private void startEndurance(int minutes)','private void prepareReport(int action)'):
+            self.assertIn('if(operationBlocked())return;',s.split(method,1)[1].split('private ',1)[0])
+        clear=s.split('private void confirmClearEndurance()',1)[1].split('private void startEndurance',1)[0]
+        self.assertEqual(clear.count('if(operationBlocked())return;'),2)
+        self.assertIn('if(operationBlocked())return;probe().arm()',s)
+
+    def test_audit_report_deltas_checked(self):
+        s=source('TestCenterActivity')
+        self.assertIn('if(same)b.append(" delta_total=").append(AuditCampaign.delta(startSnapshot.rows[i][0],x[0]))',s)
+        self.assertIn('AuditCampaign.delta(startSnapshot.rows[i][1],x[1])',s)
+
+    def test_portable_import_lifecycle(self):
+        s=source('TestCenterActivity')
+        choose=s.split('private void chooseImport()',1)[1].split('private void receiveImport',1)[0]
+        receive=s.split('private void receiveImport(',1)[1].split('private void chooseExport',1)[0]
+        for marker in ('operationBlocked()', 'current==null', 'pendingImport=true', 'Intent.ACTION_OPEN_DOCUMENT', 'Intent.CATEGORY_OPENABLE'):
+            self.assertIn(marker,choose)
+        for marker in ('pendingImport=false', '!expected||current==null', '"content".equals(source.getScheme())', 'REPORT_PREPARATION.compareAndSet(false,true)', 'new Thread', 'try(InputStream input=', 'finally{REPORT_PREPARATION.set(false);}', '!resumed||token!=reportGeneration||current!=local', 'deliverReport(7,output)'):
+            self.assertIn(marker,receive)
+        self.assertNotIn('takePersistableUriPermission',receive)
+        self.assertLess(receive.index('new Thread'),receive.index('openInputStream'))
+        self.assertLess(receive.index('!resumed||token!=reportGeneration||current!=local'),receive.index('deliverReport(7,output)'))
+
+    def test_import_interrupt_keeps_guard_until_worker_finishes(self):
+        s=source('TestCenterActivity')
+        pause=s.split('protected void onPause()',1)[1].split('protected void onDestroy()',1)[0]
+        destroy=s.split('protected void onDestroy()',1)[1]
+        self.assertIn('if(importWorker!=null)importWorker.interrupt()',pause)
+        self.assertIn('if(importWorker!=null)importWorker.interrupt()',destroy)
+        self.assertNotIn('REPORT_PREPARATION.set(false)',pause+destroy)
+        self.assertIn('fichier éventuellement incomplet',s)
 
 if __name__ == '__main__': unittest.main(verbosity=2)

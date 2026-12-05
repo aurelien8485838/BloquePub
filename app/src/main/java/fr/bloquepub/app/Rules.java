@@ -8,15 +8,17 @@ final class Rules {
     static final String URL="https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt";
     static final class Snapshot {
         final FilterIndex index;
+        final boolean loaded, downloaded;
         Snapshot(Set<String>d,Set<String>a){this(new FilterIndex(d,a));}
-        Snapshot(FilterIndex index){this.index=index;}
+        Snapshot(FilterIndex index){this(index,false,false);}
+        Snapshot(FilterIndex index,boolean loaded,boolean downloaded){this.index=index;this.loaded=loaded;this.downloaded=downloaded;}
         boolean blocked(String name){return index.blocked(name);}
     }
     static volatile Snapshot snapshot=new Snapshot(Collections.emptySet(),Collections.emptySet());
     private static Snapshot build(Context c,RuleParser.Parsed downloaded)throws IOException{
         RuleParser.Parsed builtIn=RuleParser.parseBoth(c.getAssets().open("domains.txt"));
         String user=c.getSharedPreferences("bp",0).getString("exceptions","");
-        return new Snapshot((downloaded==null?builtIn:downloaded).mergeForIndex(builtIn,user));
+        return new Snapshot((downloaded==null?builtIn:downloaded).mergeForIndex(builtIn,user),true,downloaded!=null);
     }
     static synchronized void load(Context c)throws IOException{
         File f=new File(c.getFilesDir(),"rules.txt");AtomicFile store=new AtomicFile(f);

@@ -171,7 +171,7 @@ class PrivacyPolicy(unittest.TestCase):
     def test_export_is_worker_only_and_content_uri(self):
         s=(JAVA/'TestCenterActivity.java').read_text().split('void onActivityResult(',1)[1].split('void onResume()',1)[0]
         self.assertIn('Context app=getApplicationContext()',s)
-        self.assertLess(s.index('"content".equals(destination.getScheme())'),s.index('REPORT_IO.export('))
+        self.assertLess(s.index('"content".equals(destination.getScheme())'),s.index('REPORT_IO.exportBytes('))
         self.assertIn('()->app.getContentResolver().openOutputStream(destination,"wt")',s)
         self.assertNotIn('takePersistableUriPermission',s)
         self.assertNotIn('try(OutputStream',s)

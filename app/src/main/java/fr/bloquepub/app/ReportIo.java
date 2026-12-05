@@ -11,6 +11,10 @@ final class ReportIo {
     private final AtomicBoolean busy = new AtomicBoolean();
     boolean busy() { return busy.get(); }
     boolean export(String text, Destination destination, Consumer<Boolean> completion) {
+        return exportBytes(text.getBytes(StandardCharsets.UTF_8),destination,completion);
+    }
+    boolean exportBytes(byte[] data, Destination destination, Consumer<Boolean> completion) {
+        if(data==null||data.length>AuditExport.MAX_BYTES)throw new IllegalArgumentException("Rapport absent ou trop volumineux");
         if (!busy.compareAndSet(false,true)) return false;
         try {
             new Thread(() -> {
@@ -18,7 +22,7 @@ final class ReportIo {
                 try {
                     try (OutputStream out = destination.open()) {
                         if (out == null) throw new IOException("Destination indisponible");
-                        out.write(text.getBytes(StandardCharsets.UTF_8));
+                        out.write(data);
                     }
                     ok = true;
                 } catch (IOException | RuntimeException ignored) {

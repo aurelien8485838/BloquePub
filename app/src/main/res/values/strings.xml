@@ -54,7 +54,8 @@
     <string name="ui_android_vpn">Paramètres VPN Android</string>
     <string name="ui_diagnostics">Diagnostics et tests</string>
     <string name="ui_diagnostic">Diagnostic réseau (local)</string>
-    <string name="ui_test_center">Centre de tests Pépouze</string>
+    <string name="ui_test_center">Audit &amp; Diagnostic</string>
+    <string name="ui_audit_details">Détails des résultats automatiques</string>
     <string name="ui_limits">À savoir</string>
     <string name="ui_back">Retour à la protection</string>
     <string name="ui_automatic_tests">Tests automatiques</string>
@@ -96,4 +97,5 @@
     <string name="ui_install_settings_failed">Réglages indisponibles. Vérifiez les autorisations dans Android.</string>
     <string name="ui_apps_not_visible">Exclusion enregistrée, application non visible dans la liste actuelle</string>
     <string name="ui_apps_reload_failed">Exclusions enregistrées. Faites une pause puis réactivez le filtrage pour les appliquer.</string>
+    <string name="ui_audit_comparison">Comparer les campagnes</string>
 </resources>

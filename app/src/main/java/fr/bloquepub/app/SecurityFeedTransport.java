@@ -1,0 +1,63 @@
+package fr.bloquepub.app;
+
+import java.io.*;
+import java.net.*;
+import java.security.*;
+import javax.net.ssl.HttpsURLConnection;
+
+/** Experimental transport. Endpoint must come from local trusted configuration, never a feed. */
+final class SecurityFeedTransport {
+    private SecurityFeedTransport() {}
+
+    static byte[] download(String configuredEndpoint, String requestedEndpoint,
+                           SecurityFeedManifest manifest) throws IOException {
+        URL endpoint = authorized(configuredEndpoint, requestedEndpoint);
+        if (manifest == null) throw new IOException("Missing verified manifest");
+        Net.Budget budget = new Net.Budget(30_000);
+        budget.check();
+        return receive(Net.open(endpoint.toExternalForm()), manifest, budget);
+    }
+
+    static URL authorized(String configured, String requested) throws IOException {
+        if (configured == null || !configured.equals(requested))
+            throw new IOException("Unauthorized security endpoint");
+        try {
+            URI uri = new URI(configured);
+            URL url = uri.toURL();
+            if (!Net.secureEndpoint(url) || uri.getHost() == null || uri.getRawQuery() != null ||
+                    uri.getRawPath() == null || uri.getRawPath().isEmpty() ||
+                    !uri.normalize().equals(uri)) throw new IOException("Invalid security endpoint");
+            return url;
+        } catch (URISyntaxException | IllegalArgumentException e) {
+            throw new IOException("Invalid security endpoint", e);
+        }
+    }
+
+    // Package-private seam for synthetic HTTP tests; production uses download only.
+    static byte[] receive(HttpsURLConnection connection, SecurityFeedManifest manifest,
+                          Net.Budget budget) throws IOException {
+        try {
+            if (manifest == null) throw new IOException("Missing verified manifest");
+            budget.configure(connection, 5000, 7000);
+            connection.setInstanceFollowRedirects(false);
+            connection.setUseCaches(false);
+            connection.setRequestMethod("GET");
+            connection.setRequestProperty("Accept-Encoding", "identity");
+            connection.setRequestProperty("Cache-Control", "no-cache, no-store");
+            if (connection.getResponseCode() != 200) throw new IOException("Security feed HTTP status rejected");
+            budget.check();
+            String length = connection.getHeaderField("Content-Length");
+            if (length != null && !length.equals(Integer.toString(manifest.length())))
+                throw new IOException("Security feed HTTP length mismatch");
+            byte[] body = Net.read(Net.body(connection, budget, manifest.length()), manifest.length());
+            budget.check();
+            if (body.length != manifest.length()) throw new IOException("Security feed length mismatch");
+            try {
+                if (!MessageDigest.isEqual(manifest.digest(), MessageDigest.getInstance("SHA-256").digest(body)))
+                    throw new IOException("Security feed digest mismatch");
+            } catch (NoSuchAlgorithmException e) { throw new IOException("SHA-256 unavailable", e); }
+            budget.check();
+            return body;
+        } finally { connection.disconnect(); }
+    }
+}

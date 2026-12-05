@@ -16,6 +16,8 @@ final class FilterIndex {
     boolean blocked(String name){if(name==null||name.length()>254)return false;String n=name.toLowerCase(Locale.ROOT);int end=n.length();if(n.endsWith("."))end--;return !allow.suffix(n,end)&&deny.suffix(n,end);}
     int denyCount(){return deny.size();}int allowCount(){return allow.size();}
     long payloadBytes(){return deny.payloadBytes()+allow.payloadBytes();}
+    /** Bounded structural sample, not a cryptographic integrity check. */
+    boolean auditSample(){return deny.auditSample()&&allow.auditSample();}
     private static final class Packed {
         final byte[] ascii;final char[] wide;final int[] offsets;
         Packed(Set<String> source,Packed exceptions){
@@ -32,6 +34,26 @@ final class FilterIndex {
             offsets[count]=total;ascii=narrow?new byte[total]:null;wide=narrow?null:new char[total];int at=0;
             for(int i=0;i<count;i++){String s=sorted[i];for(int j=0;j<s.length();j++){char c=s.charAt(j);if(narrow)ascii[at++]=(byte)c;else wide[at++]=c;}}
         }
+        boolean auditSample(){
+            if((ascii==null)==(wide==null)||offsets.length==0)return false;
+            int length=ascii!=null?ascii.length:wide.length;
+            if(offsets[0]!=0||offsets[offsets.length-1]!=length)return false;
+            int count=size(), samples=Math.min(count,64);
+            for(int i=0;i<samples;i++){
+                int row=samples==1?0:(int)((long)i*(count-1)/(samples-1));
+                int a=offsets[row],b=offsets[row+1];
+                if(a<0||b>length||b<=a||b-a>253)return false;
+                if(row>0){
+                    int prev=offsets[row-1];
+                    if(prev<0||prev>=a||a-prev>253)return false;
+                    int n=Math.min(a-prev,b-a),j=0;
+                    while(j<n&&at(prev+j)==at(a+j))j++;
+                    if(j==n?a-prev>=b-a:at(prev+j)>=at(a+j))return false;
+                }
+            }
+            return true;
+        }
+        private int at(int i){return ascii!=null?ascii[i]&255:wide[i];}
         int size(){return offsets.length-1;}
         long payloadBytes(){return 4L*offsets.length+(ascii!=null?ascii.length:2L*wide.length);}
         int compare(String q,int from,int end,int row){int a=offsets[row],len=offsets[row+1]-a,n=Math.min(len,end-from);for(int i=0;i<n;i++){int c=ascii!=null?ascii[a+i]&255:wide[a+i];int diff=c-q.charAt(from+i);if(diff!=0)return diff;}return len-(end-from);}

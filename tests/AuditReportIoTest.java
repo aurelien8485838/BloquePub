@@ -18,6 +18,9 @@ public final class AuditReportIoTest {
         for(ReportIo.Destination destination:new ReportIo.Destination[]{()->null,()->{throw new IOException();},()->{throw new SecurityException();},()->new ByteArrayOutputStream(){@Override public void close()throws IOException{throw new IOException();}},()->new OutputStream(){public void write(int n)throws IOException{throw new IOException();}}}){
             CountDownLatch failed=new CountDownLatch(1);AtomicBoolean outcome=new AtomicBoolean(true);ok(io.export("x",destination,v->{outcome.set(v);failed.countDown();}));ok(failed.await(5,TimeUnit.SECONDS));ok(!outcome.get());ok(!io.busy());
         }
+        byte[] binary={0,1,-1,80,75};ByteArrayOutputStream target=new ByteArrayOutputStream();CountDownLatch written=new CountDownLatch(1);AtomicBoolean binaryOk=new AtomicBoolean();
+        ok(io.exportBytes(binary,()->target,v->{binaryOk.set(v);written.countDown();}));ok(written.await(5,TimeUnit.SECONDS));ok(binaryOk.get());ok(java.util.Arrays.equals(binary,target.toByteArray()));
+        try{io.exportBytes(new byte[AuditExport.MAX_BYTES+1],()->target,v->{});throw new AssertionError();}catch(IllegalArgumentException expected){ok(!io.busy());}
         Path dir=Files.createTempDirectory("bp-report-test");try{File base=dir.resolve("report.txt").toFile();ReportIo.requireAbsent(base);ok(true);for(String suffix:new String[]{"", ".bak", ".new"}){Path p=Path.of(base.getPath()+suffix);Files.writeString(p,"test");try{ReportIo.requireAbsent(base);throw new AssertionError();}catch(IOException expected){ok(true);}Files.delete(p);ReportIo.requireAbsent(base);ok(true);}}finally{Files.delete(dir);}
         System.out.println("Audit report IO: "+checks+" assertions OK");
     }
